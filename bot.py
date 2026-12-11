@@ -106,6 +106,19 @@ def make_welcome_embed(member: discord.Member):
 
 
 
+
+async def _garantir_cargos_equipe():
+    """Cria os cargos da equipe do ticket se não existirem no servidor."""
+    for guild in bot.guilds:
+        for nome in STAFF_ROLE_NAMES:
+            try:
+                if _achar_cargo(guild, nome) is None:
+                    await guild.create_role(name=nome, reason="Cargo da equipe do ticket")
+                    print(f"Cargo criado: {nome} em {guild.name}")
+            except Exception as e:
+                print(f"Não consegui criar o cargo {nome}: {e}")
+
+
 async def _arrumar_tickets_antigos():
     """Dá acesso aos tickets antigos para a equipe atual (inclui Recrutador)."""
     for guild in bot.guilds:
@@ -135,6 +148,7 @@ async def on_ready():
     print(f"✅ Bot online como {bot.user} (ID: {bot.user.id})")
     print(f"Servidores: {len(bot.guilds)}")
     try:
+        await _garantir_cargos_equipe()
         await _arrumar_tickets_antigos()
         bot.add_view(TicketPanelView())
         bot.add_view(TicketOptionsView())
