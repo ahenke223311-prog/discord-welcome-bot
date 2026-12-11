@@ -1,3 +1,4 @@
+import asyncio
 import os
 import discord
 from discord.ext import commands
@@ -66,6 +67,9 @@ async def on_ready():
     print(f"✅ Bot online como {bot.user} (ID: {bot.user.id})")
     print(f"Servidores: {len(bot.guilds)}")
     try:
+        bot.add_view(TicketPanelView())
+        bot.add_view(TicketOptionsView())
+        bot.add_view(FecharTicketView())
         synced = await bot.tree.sync()
         print(f"Comandos de barra sincronizados: {len(synced)}")
     except Exception as e:
@@ -130,6 +134,120 @@ async def teste_boas_vindas(ctx: commands.Context):
         content=f"Olá, {ctx.author.mention}! 👋",
         embed=make_welcome_embed(ctx.author),
     )
+
+
+
+
+# --- Sistema de ticket por botão (sem comando para quem abre) ---
+# O painel é colocado uma única vez por um moderador com /painel-ticket.
+# Depois disso, quem quiser abrir um ticket só clica no botão, sem digitar comando.
+
+class TicketOptionsView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.select(
+        custom_id="ticket_opcao",
+        placeholder="Escolha o que você quer pedir...",
+        options=[
+            discord.SelectOption(label="Pedir set", value="pedir_set",
+                                 description="Pedir um set (cargo Membro)"),
+            discord.SelectOption(label="Pedir ajuda", value="ajuda",
+                                 description="Pedir ajuda à moderação"),
+        ],
+    )
+    async def escolher(self, interaction: discord.Interaction, select: discord.ui.Select):
+        escolha = select.values[0]
+        if escolha == "pedir_set":
+            await interaction.response.send_message(
+                f"{interaction.user.mention} escolheu **Pedir set**.\n"
+                "Um moderador vai atender aqui mesmo.\n"
+                "O Rei **não** dá o cargo direto — só depois que um moderador aprovar."
+            )
+        else:
+            await interaction.response.send_message(
+                f"{interaction.user.mention} escolheu **Pedir ajuda**.\n"
+                "Escreva aqui o que você precisa, que um moderador vai atender."
+            )
+
+
+class FecharTicketView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="Fechar ticket", style=discord.ButtonStyle.red,
+                       custom_id="fechar_ticket", emoji="🔒")
+    async def fechar(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not interaction.user.guild_permissions.manage_roles:
+            await interaction.response.send_message(
+                "Só moderadores podem fechar o ticket.", ephemeral=True)
+            return
+        await interaction.response.send_message("Fechando este ticket em 5 segundos...")
+        await asyncio.sleep(5)
+        try:
+            await interaction.channel.delete(reason="Ticket fechado por moderador")
+        except Exception as e:
+            print(f"Erro ao fechar ticket: {e}")
+
+
+class TicketPanelView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="Abrir ticket", style=discord.ButtonStyle.blurple,
+                       custom_id="abrir_ticket", emoji="🎫")
+    async def abrir(self, interaction: discord.Interaction, button: discord.ui.Button):
+        member = interaction.user
+        guild = interaction.guild
+        ticket_name = f"ticket-{member.name.lower().replace(' ', '-')}"[:90]
+        existing = discord.utils.get(guild.text_channels, name=ticket_name)
+        if existing:
+            await interaction.response.send_message(
+                f"Você já tem um ticket aberto: {existing.mention}", ephemeral=True)
+            return
+        overwrites = {
+            guild.default_role: discord.PermissionOverwrite(read_messages=False),
+            member: discord.PermissionOverwrite(read_messages=True, send_messages=True),
+            guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True),
+        }
+        try:
+            ticket = await guild.create_text_channel(
+                ticket_name, overwrites=overwrites,
+                topic=f"Ticket de {member} (ID: {member.id})",
+                reason=f"Ticket aberto por {member}",
+            )
+        except Exception as e:
+            print(f"Erro ao criar ticket para {member}: {e}")
+            await interaction.response.send_message(
+                "Não consegui criar seu ticket. Avise um moderador.", ephemeral=True)
+            return
+        await ticket.send(
+            f"Olá, {member.mention}! 🎫\n\n"
+            "Escolha abaixo o que você quer pedir:",
+            view=TicketOptionsView(),
+        )
+        await ticket.send("Quando resolver, um moderador fecha o ticket:",
+                          view=FecharTicketView())
+        await interaction.response.send_message(
+            f"Ticket criado! Fala com a moderação aqui: {ticket.mention}",
+            ephemeral=True)
+
+
+@bot.tree.command(name="painel-ticket", description="Coloca o botão de abrir ticket neste canal (só moderadores)")
+async def painel_ticket(interaction: discord.Interaction):
+    if not interaction.user.guild_permissions.manage_roles:
+        await interaction.response.send_message(
+            "Só moderadores podem colocar o painel.", ephemeral=True)
+        return
+    embed = discord.Embed(
+        title="🎫 Abrir ticket",
+        description="Precisa de ajuda ou quer pedir um set?\n\n"
+                    "Clique no botão abaixo para abrir um ticket privado. "
+                    "Só você e a moderação vão ver. Lá dentro, escolha a opção **Pedir set**.",
+        color=discord.Color.blurple(),
+    )
+    await interaction.response.send_message(embed=embed, view=TicketPanelView())
+    print(f"Painel de ticket colocado em #{interaction.channel.name} por {interaction.user}")
 
 
 
