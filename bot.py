@@ -1,4 +1,5 @@
 import asyncio
+import unicodedata
 import os
 import discord
 from discord.ext import commands
@@ -27,12 +28,20 @@ bot = commands.Bot(command_prefix="!", intents=intents)
 
 
 
+def _normalizar(nome: str):
+    """Deixa o nome minúsculo e sem acento, para 'Líder' valer igual a 'lider' ou 'LIDER'."""
+    sem_acento = "".join(
+        c for c in unicodedata.normalize("NFD", nome) if unicodedata.category(c) != "Mn")
+    return sem_acento.strip().lower()
+
+
 def is_ticket_staff(member: discord.Member):
     """True se a pessoa tem um dos cargos que atendem ticket, ou pode gerenciar cargos."""
     if member.guild_permissions.manage_roles:
         return True
-    member_roles = {r.name for r in member.roles}
-    return bool(member_roles & set(STAFF_ROLE_NAMES))
+    staff = {_normalizar(n) for n in STAFF_ROLE_NAMES}
+    member_roles = {_normalizar(r.name) for r in member.roles}
+    return bool(member_roles & staff)
 
 
 def get_welcome_channel(guild: discord.Guild):
@@ -222,7 +231,9 @@ class TicketPanelView(discord.ui.View):
         }
         # Só os cargos Adm, Líder, Elite e Gerente podem ver e atender o ticket
         for role_name in STAFF_ROLE_NAMES:
-            staff_role = discord.utils.get(guild.roles, name=role_name)
+            staff_role = next(
+                (r for r in guild.roles if _normalizar(r.name) == _normalizar(role_name)),
+                None)
             if staff_role:
                 overwrites[staff_role] = discord.PermissionOverwrite(
                     read_messages=True, send_messages=True)
