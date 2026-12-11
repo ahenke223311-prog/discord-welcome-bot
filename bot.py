@@ -410,11 +410,20 @@ class TicketPanelView(discord.ui.View):
             return
         # No canal do ticket, só aparece o botão de fechar para a equipe.
         # As opções de pedir ficam só para quem abriu, numa mensagem só dele.
-        await ticket.send(
-            f"Olá, {member.mention}! 🎫\n\n"
-            "Um moderador vai atender aqui mesmo.",
-            view=FecharTicketView(),
+        embed_ticket = discord.Embed(
+            title="🎫 Ticket aberto",
+            description=f"Olá, {member.mention}!\n\n"
+                        "Obrigado por entrar em contato. Um moderador vai atender você aqui mesmo.\n\n"
+                        "Para pedir um set, escreva **SET** dentro deste ticket.",
+            color=discord.Color.blurple(),
         )
+        embed_ticket.add_field(name="Criado por", value=member.mention, inline=True)
+        embed_ticket.add_field(name="Status", value="🟢 Aberto", inline=True)
+        embed_ticket.add_field(
+            name="Equipe",
+            value="Adm • Líder • Elite • Gerente • Gerente de Farme • Recrutador",
+            inline=False)
+        await ticket.send(embed=embed_ticket, view=FecharTicketView())
         await interaction.response.send_message(
             f"Ticket criado! Fala com a moderação aqui: {ticket.mention}",
             ephemeral=True)
@@ -466,7 +475,7 @@ async def painel_ticket(interaction: discord.Interaction):
         title="🎫 Abrir ticket",
         description="Precisa de ajuda ou quer pedir um set?\n\n"
                     "Clique no botão abaixo para abrir um ticket privado. "
-                    "Só você e a moderação vão ver. Lá dentro, escolha a opção **Pedir set**.",
+                    "Só você e a moderação vão ver. Um moderador vai atender você lá dentro.",
         color=discord.Color.blurple(),
     )
     await interaction.response.send_message(embed=embed, view=TicketPanelView())
