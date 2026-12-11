@@ -329,10 +329,6 @@ class TicketPanelView(discord.ui.View):
             "Toque no botão abaixo para pedir:",
             view=TicketButtonsView(),
         )
-        await ticket.send(
-            "Ou escolha no menu abaixo:",
-            view=TicketOptionsView(),
-        )
         await ticket.send("Quando resolver, um moderador fecha o ticket:",
                           view=FecharTicketView())
         await interaction.response.send_message(
