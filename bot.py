@@ -382,6 +382,25 @@ class TicketPanelView(discord.ui.View):
             ephemeral=True)
 
 
+
+@bot.tree.command(name="fechar-ticket", description="Fecha este ticket (Adm, Líder, Elite, Gerente ou Recrutador)")
+async def fechar_ticket_cmd(interaction: discord.Interaction):
+    if not is_ticket_staff(interaction.user):
+        await interaction.response.send_message(
+            "Só Adm, Líder, Elite, Gerente ou Recrutador podem fechar o ticket.", ephemeral=True)
+        return
+    if not interaction.channel or not interaction.channel.name.startswith("ticket-"):
+        await interaction.response.send_message(
+            "Use esse comando só dentro de um ticket.", ephemeral=True)
+        return
+    await interaction.response.send_message("Fechando este ticket em 5 segundos...")
+    await asyncio.sleep(5)
+    try:
+        await interaction.channel.delete(reason="Ticket fechado por moderador")
+    except Exception as e:
+        print(f"Erro ao fechar ticket: {e}")
+
+
 @bot.tree.command(name="painel-ticket", description="Coloca o botão de abrir ticket neste canal (só moderadores)")
 async def painel_ticket(interaction: discord.Interaction):
     if not is_ticket_staff(interaction.user):
