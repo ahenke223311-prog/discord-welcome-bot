@@ -133,7 +133,7 @@ async def _arrumar_tickets_antigos():
                     if not cargo:
                         continue
                     atual = overwrites.get(cargo)
-                    if not atual or not atual.read_messages or not atual.send_messages:
+                    if not atual or not atual.read_messages or not atual.send_messages or not atual.read_message_history:
                         overwrites[cargo] = discord.PermissionOverwrite(
                             read_messages=True, send_messages=True, read_message_history=True)
                         mudou = True
@@ -383,8 +383,8 @@ class TicketPanelView(discord.ui.View):
             guild.default_role: discord.PermissionOverwrite(
                 read_messages=False, send_messages=False,
                 read_message_history=False, add_reactions=False),
-            member: discord.PermissionOverwrite(read_messages=True, send_messages=True),
-            guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True),
+            member: discord.PermissionOverwrite(read_messages=True, send_messages=True, read_message_history=True),
+            guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True, read_message_history=True),
         }
         # Cargo Visitante também pode ver e usar o ticket (pedir set / ajuda)
         visitante_role = _achar_cargo(guild, "Visitante")
@@ -396,7 +396,7 @@ class TicketPanelView(discord.ui.View):
             staff_role = _achar_cargo(guild, role_name)
             if staff_role:
                 overwrites[staff_role] = discord.PermissionOverwrite(
-                    read_messages=True, send_messages=True)
+                    read_messages=True, send_messages=True, read_message_history=True)
         try:
             ticket = await guild.create_text_channel(
                 ticket_name, overwrites=overwrites,
