@@ -225,7 +225,10 @@ class TicketPanelView(discord.ui.View):
                 f"Você já tem um ticket aberto: {existing.mention}", ephemeral=True)
             return
         overwrites = {
-            guild.default_role: discord.PermissionOverwrite(read_messages=False),
+            # Resto do servidor: tudo bloqueado no ticket
+            guild.default_role: discord.PermissionOverwrite(
+                read_messages=False, send_messages=False,
+                read_message_history=False, add_reactions=False),
             member: discord.PermissionOverwrite(read_messages=True, send_messages=True),
             guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True),
         }
