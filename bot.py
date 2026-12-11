@@ -483,6 +483,29 @@ async def painel_ticket(interaction: discord.Interaction):
 
 
 
+@bot.tree.command(name="dar-cargo", description="Dá um cargo para alguém (equipe)")
+@app_commands.describe(membro="Para quem você quer dar o cargo", cargo="Qual cargo você quer dar")
+async def dar_cargo_cmd(interaction: discord.Interaction, membro: discord.Member, cargo: discord.Role):
+    if not is_ticket_staff(interaction.user):
+        await interaction.response.send_message(
+            "Só Adm, Líder, Elite, Gerente, Gerente de Farme ou Recrutador podem dar cargo.", ephemeral=True)
+        return
+    if cargo in membro.roles:
+        await interaction.response.send_message(
+            f"{membro.mention} já tem o cargo {cargo.mention}.", ephemeral=True)
+        return
+    try:
+        await membro.add_roles(cargo, reason=f"Cargo dado por {interaction.user} com /dar-cargo")
+    except Exception as e:
+        print(f"Erro ao dar cargo {cargo} para {membro}: {e}")
+        await interaction.response.send_message(
+            "Não consegui dar esse cargo. O cargo do Rei precisa estar acima desse cargo na lista de cargos do servidor.",
+            ephemeral=True)
+        return
+    await interaction.response.send_message(
+        f"✅ {membro.mention} subiu para o cargo {cargo.mention}! Parabéns! 🎉")
+
+
 if __name__ == "__main__":
     if not TOKEN:
         print("❌ Falta o DISCORD_TOKEN. Copie .env.example para .env e preencha o token.")
