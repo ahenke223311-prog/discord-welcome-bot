@@ -232,13 +232,6 @@ class TicketPanelView(discord.ui.View):
             member: discord.PermissionOverwrite(read_messages=True, send_messages=True),
             guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True),
         }
-        # Todos os Visitantes também podem ver o ticket e usar a opção Pedir set
-        visitante_role = next(
-            (r for r in guild.roles if _normalizar(r.name) == _normalizar(AUTO_ROLE_NAME)),
-            None)
-        if visitante_role:
-            overwrites[visitante_role] = discord.PermissionOverwrite(
-                read_messages=True, send_messages=True)
         # Só os cargos Adm, Líder, Elite e Gerente podem ver e atender o ticket
         for role_name in STAFF_ROLE_NAMES:
             staff_role = next(
