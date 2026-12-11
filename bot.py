@@ -18,7 +18,13 @@ WELCOME_MESSAGE = os.getenv(
 )
 SEND_DM = os.getenv("SEND_DM", "true").lower() == "true"
 AUTO_ROLE_NAME = os.getenv("AUTO_ROLE_NAME", "Visitante")
-STAFF_ROLE_NAMES = [n.strip() for n in os.getenv("STAFF_ROLE_NAMES", "Adm,Líder,Elite,Gerente,Recrutador").split(",") if n.strip()]
+_PADRAO_STAFF = ["Adm", "Líder", "Elite", "Gerente", "Recrutador"]
+_STAFF_ENV = [n.strip() for n in os.getenv("STAFF_ROLE_NAMES", "").split(",") if n.strip()]
+STAFF_ROLE_NAMES = []
+for _nome in _STAFF_ENV + _PADRAO_STAFF:
+    _chave = "".join(c for c in unicodedata.normalize("NFD", _nome) if unicodedata.category(c) != "Mn").strip().lower()
+    if _chave not in {"".join(c for c in unicodedata.normalize("NFD", n) if unicodedata.category(c) != "Mn").strip().lower() for n in STAFF_ROLE_NAMES}:
+        STAFF_ROLE_NAMES.append(_nome)
 
 intents = discord.Intents.default()
 intents.members = True  # obrigatório: ative "Server Members Intent" no portal
@@ -35,13 +41,31 @@ def _normalizar(nome: str):
     return sem_acento.strip().lower()
 
 
+
+def _achar_cargo(guild, nome):
+    """Acha um cargo ignorando maiúscula/minúscula, acento e variação de nome."""
+    alvo = _normalizar(nome)
+    for cargo in guild.roles:
+        nome_cargo = _normalizar(cargo.name)
+        if nome_cargo == alvo or alvo in nome_cargo or nome_cargo in alvo:
+            return cargo
+    return None
+
+
 def is_ticket_staff(member: discord.Member):
     """True se a pessoa tem um dos cargos que atendem ticket, ou pode gerenciar cargos."""
     if member.guild_permissions.manage_roles:
         return True
     staff = {_normalizar(n) for n in STAFF_ROLE_NAMES}
     member_roles = {_normalizar(r.name) for r in member.roles}
-    return bool(member_roles & staff)
+    if member_roles & staff:
+        return True
+    # Aceita variação de maiúscula/minúscula, acento e nome parecido (ex: "recrutadores")
+    for cargo in member_roles:
+        for nome in staff:
+            if nome in cargo or cargo in nome:
+                return True
+    return False
 
 
 def get_welcome_channel(guild: discord.Guild):
@@ -92,7 +116,7 @@ async def _arrumar_tickets_antigos():
                 overwrites = dict(canal.overwrites)
                 mudou = False
                 for nome in STAFF_ROLE_NAMES + ["Visitante"]:
-                    cargo = next((r for r in guild.roles if _normalizar(r.name) == _normalizar(nome)), None)
+                    cargo = _achar_cargo(guild, nome)
                     if not cargo:
                         continue
                     atual = overwrites.get(cargo)
@@ -319,17 +343,13 @@ class TicketPanelView(discord.ui.View):
             guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True),
         }
         # Cargo Visitante também pode ver e usar o ticket (pedir set / ajuda)
-        visitante_role = next(
-            (r for r in guild.roles if _normalizar(r.name) == _normalizar("Visitante")),
-            None)
+        visitante_role = _achar_cargo(guild, "Visitante")
         if visitante_role:
             overwrites[visitante_role] = discord.PermissionOverwrite(
                 read_messages=True, send_messages=True, read_message_history=True)
         # Só os cargos Adm, Líder, Elite e Gerente podem ver e atender o ticket
         for role_name in STAFF_ROLE_NAMES:
-            staff_role = next(
-                (r for r in guild.roles if _normalizar(r.name) == _normalizar(role_name)),
-                None)
+            staff_role = _achar_cargo(guild, role_name)
             if staff_role:
                 overwrites[staff_role] = discord.PermissionOverwrite(
                     read_messages=True, send_messages=True)
