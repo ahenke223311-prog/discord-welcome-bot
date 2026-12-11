@@ -18,7 +18,7 @@ WELCOME_MESSAGE = os.getenv(
 )
 SEND_DM = os.getenv("SEND_DM", "true").lower() == "true"
 AUTO_ROLE_NAME = os.getenv("AUTO_ROLE_NAME", "Visitante")
-STAFF_ROLE_NAMES = [n.strip() for n in os.getenv("STAFF_ROLE_NAMES", "Adm,Líder,Elite,Gerente").split(",") if n.strip()]
+STAFF_ROLE_NAMES = [n.strip() for n in os.getenv("STAFF_ROLE_NAMES", "Adm,Líder,Elite,Gerente,Recrutador").split(",") if n.strip()]
 
 intents = discord.Intents.default()
 intents.members = True  # obrigatório: ative "Server Members Intent" no portal
@@ -259,7 +259,7 @@ class FecharTicketView(discord.ui.View):
     async def fechar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not is_ticket_staff(interaction.user):
             await interaction.response.send_message(
-                "Só Adm, Líder, Elite ou Gerente podem fechar o ticket.", ephemeral=True)
+                "Só Adm, Líder, Elite, Gerente ou Recrutador podem fechar o ticket.", ephemeral=True)
             return
         await interaction.response.send_message("Fechando este ticket em 5 segundos...")
         await asyncio.sleep(5)
