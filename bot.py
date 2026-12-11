@@ -371,12 +371,14 @@ class TicketPanelView(discord.ui.View):
     @discord.ui.button(label="Abrir ticket", style=discord.ButtonStyle.blurple,
                        custom_id="abrir_ticket", emoji="🎫")
     async def abrir(self, interaction: discord.Interaction, button: discord.ui.Button):
+        # Responde na hora para o Discord não expirar o clique enquanto cria o canal
+        await interaction.response.defer(ephemeral=True)
         member = interaction.user
         guild = interaction.guild
         ticket_name = f"ticket-{member.name.lower().replace(' ', '-')}"[:90]
         existing = discord.utils.get(guild.text_channels, name=ticket_name)
         if existing:
-            await interaction.response.send_message(
+            await interaction.followup.send(
                 f"Você já tem um ticket aberto: {existing.mention}", ephemeral=True)
             return
         overwrites = {
@@ -406,7 +408,7 @@ class TicketPanelView(discord.ui.View):
             )
         except Exception as e:
             print(f"Erro ao criar ticket para {member}: {e}")
-            await interaction.response.send_message(
+            await interaction.followup.send(
                 "Não consegui criar seu ticket. Avise um moderador.", ephemeral=True)
             return
         # No canal do ticket, só aparece o botão de fechar para a equipe.
@@ -425,7 +427,7 @@ class TicketPanelView(discord.ui.View):
             value="Adm • Líder • Elite • Gerente • Gerente de Farme • Recrutador",
             inline=False)
         await ticket.send(embed=embed_ticket, view=FecharTicketView())
-        await interaction.response.send_message(
+        await interaction.followup.send(
             f"Ticket criado! Fala com a moderação aqui: {ticket.mention}",
             ephemeral=True)
 
