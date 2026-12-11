@@ -331,6 +331,17 @@ class FecharTicketView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
 
+    @discord.ui.button(label="Assumir ticket", style=discord.ButtonStyle.green,
+                       custom_id="assumir_ticket", emoji="🙋")
+    async def assumir(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not is_ticket_staff(interaction.user):
+            await interaction.response.send_message(
+                "Só Adm, Líder, Elite, Gerente ou Recrutador podem assumir o ticket.", ephemeral=True)
+            return
+        await interaction.response.send_message(
+            f"✅ {interaction.user.mention} assumiu este ticket e vai atender você aqui mesmo."
+        )
+
     @discord.ui.button(label="Fechar ticket", style=discord.ButtonStyle.red,
                        custom_id="fechar_ticket", emoji="🔒")
     async def fechar(self, interaction: discord.Interaction, button: discord.ui.Button):
