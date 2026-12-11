@@ -17,12 +17,22 @@ WELCOME_MESSAGE = os.getenv(
 )
 SEND_DM = os.getenv("SEND_DM", "true").lower() == "true"
 AUTO_ROLE_NAME = os.getenv("AUTO_ROLE_NAME", "Visitante")
+STAFF_ROLE_NAMES = [n.strip() for n in os.getenv("STAFF_ROLE_NAMES", "Adm,Líder,Elite,Gerente").split(",") if n.strip()]
 
 intents = discord.Intents.default()
 intents.members = True  # obrigatório: ative "Server Members Intent" no portal
 intents.message_content = True
 
 bot = commands.Bot(command_prefix="!", intents=intents)
+
+
+
+def is_ticket_staff(member: discord.Member):
+    """True se a pessoa tem um dos cargos que atendem ticket, ou pode gerenciar cargos."""
+    if member.guild_permissions.manage_roles:
+        return True
+    member_roles = {r.name for r in member.roles}
+    return bool(member_roles & set(STAFF_ROLE_NAMES))
 
 
 def get_welcome_channel(guild: discord.Guild):
@@ -178,9 +188,9 @@ class FecharTicketView(discord.ui.View):
     @discord.ui.button(label="Fechar ticket", style=discord.ButtonStyle.red,
                        custom_id="fechar_ticket", emoji="🔒")
     async def fechar(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if not interaction.user.guild_permissions.manage_roles:
+        if not is_ticket_staff(interaction.user):
             await interaction.response.send_message(
-                "Só moderadores podem fechar o ticket.", ephemeral=True)
+                "Só Adm, Líder, Elite ou Gerente podem fechar o ticket.", ephemeral=True)
             return
         await interaction.response.send_message("Fechando este ticket em 5 segundos...")
         await asyncio.sleep(5)
@@ -210,6 +220,12 @@ class TicketPanelView(discord.ui.View):
             member: discord.PermissionOverwrite(read_messages=True, send_messages=True),
             guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True),
         }
+        # Só os cargos Adm, Líder, Elite e Gerente podem ver e atender o ticket
+        for role_name in STAFF_ROLE_NAMES:
+            staff_role = discord.utils.get(guild.roles, name=role_name)
+            if staff_role:
+                overwrites[staff_role] = discord.PermissionOverwrite(
+                    read_messages=True, send_messages=True)
         try:
             ticket = await guild.create_text_channel(
                 ticket_name, overwrites=overwrites,
