@@ -15,6 +15,7 @@ WELCOME_MESSAGE = os.getenv(
     "Se precisar de ajuda, é só chamar a moderação."
 )
 SEND_DM = os.getenv("SEND_DM", "true").lower() == "true"
+AUTO_ROLE_NAME = os.getenv("AUTO_ROLE_NAME", "Visitante")
 
 intents = discord.Intents.default()
 intents.members = True  # obrigatório: ative "Server Members Intent" no portal
@@ -74,6 +75,19 @@ async def on_ready():
 @bot.event
 async def on_member_join(member: discord.Member):
     print(f"➡️ {member} entrou em {member.guild.name}")
+
+    # 0) Cargo automático "Visitante" (o cargo precisa existir no servidor
+    #    e o cargo do Rei precisa estar acima dele na lista de cargos)
+    if AUTO_ROLE_NAME:
+        role = discord.utils.get(member.guild.roles, name=AUTO_ROLE_NAME)
+        if role:
+            try:
+                await member.add_roles(role, reason="Cargo automático ao entrar")
+                print(f"Cargo {role.name} dado para {member}")
+            except Exception as e:
+                print(f"Erro ao dar o cargo {role.name} para {member}: {e}")
+        else:
+            print(f"Cargo '{AUTO_ROLE_NAME}' não encontrado no servidor.")
 
     # 1) Mensagem no canal de boas-vindas
     channel = get_welcome_channel(member.guild)
