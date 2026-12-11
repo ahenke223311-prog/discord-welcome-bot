@@ -81,11 +81,37 @@ def make_welcome_embed(member: discord.Member):
     return embed
 
 
+
+async def _arrumar_tickets_antigos():
+    """Dá acesso aos tickets antigos para a equipe atual (inclui Recrutador)."""
+    for guild in bot.guilds:
+        for canal in guild.text_channels:
+            if not canal.name.startswith("ticket-"):
+                continue
+            try:
+                overwrites = dict(canal.overwrites)
+                mudou = False
+                for nome in STAFF_ROLE_NAMES + ["Visitante"]:
+                    cargo = next((r for r in guild.roles if _normalizar(r.name) == _normalizar(nome)), None)
+                    if not cargo:
+                        continue
+                    atual = overwrites.get(cargo)
+                    if not atual or not atual.read_messages or not atual.send_messages:
+                        overwrites[cargo] = discord.PermissionOverwrite(
+                            read_messages=True, send_messages=True, read_message_history=True)
+                        mudou = True
+                if mudou:
+                    await canal.edit(overwrites=overwrites, reason="Atualizar acesso ao ticket")
+            except Exception as e:
+                print(f"Não consegui arrumar {canal.name}: {e}")
+
+
 @bot.event
 async def on_ready():
     print(f"✅ Bot online como {bot.user} (ID: {bot.user.id})")
     print(f"Servidores: {len(bot.guilds)}")
     try:
+        await _arrumar_tickets_antigos()
         bot.add_view(TicketPanelView())
         bot.add_view(TicketOptionsView())
         bot.add_view(TicketButtonsView())
