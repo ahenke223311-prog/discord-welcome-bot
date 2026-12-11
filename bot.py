@@ -88,6 +88,7 @@ async def on_ready():
     try:
         bot.add_view(TicketPanelView())
         bot.add_view(TicketOptionsView())
+        bot.add_view(TicketButtonsView())
         bot.add_view(FecharTicketView())
         synced = await bot.tree.sync()
         print(f"Comandos de barra sincronizados: {len(synced)}")
@@ -160,6 +161,42 @@ async def teste_boas_vindas(ctx: commands.Context):
 # --- Sistema de ticket por botão (sem comando para quem abre) ---
 # O painel é colocado uma única vez por um moderador com /painel-ticket.
 # Depois disso, quem quiser abrir um ticket só clica no botão, sem digitar comando.
+
+
+class TicketButtonsView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="Pedir set", style=discord.ButtonStyle.primary,
+                       custom_id="pedir_set_btn", emoji="🎁")
+    async def pedir_set(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_message(
+            f"{interaction.user.mention} escolheu **Pedir set**.\n"
+            "Um moderador vai atender aqui mesmo.\n"
+            "O Rei **não** dá o cargo direto — só depois que um moderador aprovar."
+        )
+
+    @discord.ui.button(label="Pedir ajuda", style=discord.ButtonStyle.secondary,
+                       custom_id="pedir_ajuda_btn", emoji="🙋")
+    async def pedir_ajuda(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_message(
+            f"{interaction.user.mention} escolheu **Pedir ajuda**.\n"
+            "Escreva aqui o que você precisa, que um moderador vai atender."
+        )
+
+
+@bot.tree.command(name="pedir-set", description="Pede um set dentro do ticket (só quem abriu o ticket)")
+async def pedir_set_cmd(interaction: discord.Interaction):
+    if not interaction.channel or not interaction.channel.name.startswith("ticket-"):
+        await interaction.response.send_message(
+            "Use esse comando só dentro de um ticket.", ephemeral=True)
+        return
+    await interaction.response.send_message(
+        f"{interaction.user.mention} pediu um **set**.\n"
+        "Um moderador vai atender aqui mesmo.\n"
+        "O Rei **não** dá o cargo direto — só depois que um moderador aprovar."
+    )
+
 
 class TicketOptionsView(discord.ui.View):
     def __init__(self):
@@ -253,7 +290,11 @@ class TicketPanelView(discord.ui.View):
             return
         await ticket.send(
             f"Olá, {member.mention}! 🎫\n\n"
-            "Escolha abaixo o que você quer pedir:",
+            "Toque no botão abaixo para pedir:",
+            view=TicketButtonsView(),
+        )
+        await ticket.send(
+            "Ou escolha no menu abaixo:",
             view=TicketOptionsView(),
         )
         await ticket.send("Quando resolver, um moderador fecha o ticket:",
