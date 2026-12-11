@@ -338,9 +338,9 @@ class TicketPanelView(discord.ui.View):
 
 @bot.tree.command(name="painel-ticket", description="Coloca o botão de abrir ticket neste canal (só moderadores)")
 async def painel_ticket(interaction: discord.Interaction):
-    if not interaction.user.guild_permissions.manage_roles:
+    if not is_ticket_staff(interaction.user):
         await interaction.response.send_message(
-            "Só moderadores podem colocar o painel.", ephemeral=True)
+            "Só Adm, Líder, Elite, Gerente ou Recrutador podem colocar o painel.", ephemeral=True)
         return
     embed = discord.Embed(
         title="🎫 Abrir ticket",
