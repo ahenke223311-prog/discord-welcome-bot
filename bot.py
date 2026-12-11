@@ -18,7 +18,7 @@ WELCOME_MESSAGE = os.getenv(
 )
 SEND_DM = os.getenv("SEND_DM", "true").lower() == "true"
 AUTO_ROLE_NAME = os.getenv("AUTO_ROLE_NAME", "Visitante")
-_PADRAO_STAFF = ["Adm", "Líder", "Elite", "Gerente", "Recrutador"]
+_PADRAO_STAFF = ["Adm", "Líder", "Elite", "Gerente", "Gerente de Farme", "Recrutador"]
 _STAFF_ENV = [n.strip() for n in os.getenv("STAFF_ROLE_NAMES", "").split(",") if n.strip()]
 STAFF_ROLE_NAMES = []
 for _nome in _STAFF_ENV + _PADRAO_STAFF:
@@ -342,7 +342,7 @@ class FecharTicketView(discord.ui.View):
     async def assumir(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not is_ticket_staff(interaction.user):
             await interaction.response.send_message(
-                "Só Adm, Líder, Elite, Gerente ou Recrutador podem assumir o ticket.", ephemeral=True)
+                "Só Adm, Líder, Elite, Gerente, Gerente de Farme ou Recrutador podem assumir o ticket.", ephemeral=True)
             return
         await interaction.response.send_message(
             f"✅ {interaction.user.mention} assumiu este ticket e vai atender você aqui mesmo."
@@ -353,7 +353,7 @@ class FecharTicketView(discord.ui.View):
     async def fechar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not is_ticket_staff(interaction.user):
             await interaction.response.send_message(
-                "Só Adm, Líder, Elite, Gerente ou Recrutador podem fechar o ticket.", ephemeral=True)
+                "Só Adm, Líder, Elite, Gerente, Gerente de Farme ou Recrutador podem fechar o ticket.", ephemeral=True)
             return
         await interaction.response.send_message("Fechando este ticket em 5 segundos...")
         await asyncio.sleep(5)
@@ -460,7 +460,7 @@ async def fechar_ticket_cmd(interaction: discord.Interaction):
 async def painel_ticket(interaction: discord.Interaction):
     if not is_ticket_staff(interaction.user):
         await interaction.response.send_message(
-            "Só Adm, Líder, Elite, Gerente ou Recrutador podem colocar o painel.", ephemeral=True)
+            "Só Adm, Líder, Elite, Gerente, Gerente de Farme ou Recrutador podem colocar o painel.", ephemeral=True)
         return
     embed = discord.Embed(
         title="🎫 Abrir ticket",
