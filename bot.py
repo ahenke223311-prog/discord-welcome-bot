@@ -255,6 +255,12 @@ class TicketButtonsView(discord.ui.View):
         super().__init__(timeout=None)
 
     async def _avisar_ticket(self, interaction: discord.Interaction, texto: str):
+        # Pedir set é só para Visitante
+        cargos = {_normalizar(r.name) for r in interaction.user.roles}
+        if "visitante" not in cargos and is_ticket_staff(interaction.user):
+            await interaction.response.send_message(
+                "O botão Pedir set é só para Visitantes.", ephemeral=True)
+            return
         # Se o botão foi clicado fora do ticket, avisa lá dentro do ticket
         canal = interaction.channel
         if canal is None or not canal.name.startswith("ticket-"):
@@ -409,12 +415,18 @@ class TicketPanelView(discord.ui.View):
             "Um moderador vai atender aqui mesmo.",
             view=FecharTicketView(),
         )
-        await interaction.response.send_message(
-            f"Ticket criado! Fala com a moderação aqui: {ticket.mention}\n\n"
-            "Para pedir, é só escrever **SET** ou **AJUDA** no chat do ticket, "
-            "ou tocar no botão abaixo:",
-            view=TicketButtonsView(),
-            ephemeral=True)
+        cargos_abriu = {_normalizar(r.name) for r in member.roles}
+        if "visitante" in cargos_abriu:
+            await interaction.response.send_message(
+                f"Ticket criado! Fala com a moderação aqui: {ticket.mention}\n\n"
+                "Para pedir, é só escrever **SET** ou **AJUDA** no chat do ticket, "
+                "ou tocar no botão abaixo:",
+                view=TicketButtonsView(),
+                ephemeral=True)
+        else:
+            await interaction.response.send_message(
+                f"Ticket criado! Fala com a moderação aqui: {ticket.mention}",
+                ephemeral=True)
 
 
 
