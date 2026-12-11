@@ -138,6 +138,29 @@ async def on_member_join(member: discord.Member):
             print(f"Não consegui enviar DM para {member}: {e}")
 
 
+
+@bot.event
+async def on_message(message: discord.Message):
+    # Ignora mensagens do próprio bot
+    if message.author.bot:
+        return
+    # Dentro de um ticket, SET ou AJUDA escritos no chat também valem
+    if message.channel and message.channel.name.startswith("ticket-"):
+        texto = message.content.strip().lower()
+        if texto in ("set", "pedir set", "pedir-set", "pedir um set"):
+            await message.channel.send(
+                f"{message.author.mention} pediu um **set**.\n"
+                "Um moderador vai atender aqui mesmo.\n"
+                "O Rei **não** dá o cargo direto — só depois que um moderador aprovar."
+            )
+        elif texto in ("ajuda", "pedir ajuda", "pedir-ajuda"):
+            await message.channel.send(
+                f"{message.author.mention} pediu **ajuda**.\n"
+                "Escreva aqui o que você precisa, que um moderador vai atender."
+            )
+    await bot.process_commands(message)
+
+
 @bot.tree.command(name="boas-vindas", description="Testa a mensagem de boas-vindas para você")
 async def boas_vindas_teste(interaction: discord.Interaction):
     await interaction.response.send_message(
@@ -290,6 +313,12 @@ class TicketPanelView(discord.ui.View):
             return
         await ticket.send(
             f"Olá, {member.mention}! 🎫\n\n"
+            "Para pedir, é só escrever aqui no chat:\n"
+            "**SET** — para pedir um set\n"
+            "**AJUDA** — para pedir ajuda\n\n"
+            "Ou toque no botão abaixo:"
+        )
+        await ticket.send(
             "Toque no botão abaixo para pedir:",
             view=TicketButtonsView(),
         )
