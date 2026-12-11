@@ -254,10 +254,23 @@ class TicketButtonsView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
 
+    async def _avisar_ticket(self, interaction: discord.Interaction, texto: str):
+        # Se o botão foi clicado fora do ticket, avisa lá dentro do ticket
+        canal = interaction.channel
+        if canal is None or not canal.name.startswith("ticket-"):
+            nome = f"ticket-{interaction.user.name.lower().replace(' ', '-')}"[:90]
+            canal_ticket = discord.utils.get(interaction.guild.text_channels, name=nome)
+            if canal_ticket:
+                await canal_ticket.send(texto)
+                await interaction.response.send_message(
+                    "Pedido enviado no seu ticket!", ephemeral=True)
+                return
+        await interaction.response.send_message(texto)
+
     @discord.ui.button(label="Pedir set", style=discord.ButtonStyle.primary,
                        custom_id="pedir_set_btn", emoji="🎁")
     async def pedir_set(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message(
+        await self._avisar_ticket(interaction,
             f"{interaction.user.mention} escolheu **Pedir set**.\n"
             "Um moderador vai atender aqui mesmo.\n"
             "O Rei **não** dá o cargo direto — só depois que um moderador aprovar."
@@ -266,7 +279,7 @@ class TicketButtonsView(discord.ui.View):
     @discord.ui.button(label="Pedir ajuda", style=discord.ButtonStyle.secondary,
                        custom_id="pedir_ajuda_btn", emoji="🙋")
     async def pedir_ajuda(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message(
+        await self._avisar_ticket(interaction,
             f"{interaction.user.mention} escolheu **Pedir ajuda**.\n"
             "Escreva aqui o que você precisa, que um moderador vai atender."
         )
@@ -378,21 +391,18 @@ class TicketPanelView(discord.ui.View):
             await interaction.response.send_message(
                 "Não consegui criar seu ticket. Avise um moderador.", ephemeral=True)
             return
+        # No canal do ticket, só aparece o botão de fechar para a equipe.
+        # As opções de pedir ficam só para quem abriu, numa mensagem só dele.
         await ticket.send(
             f"Olá, {member.mention}! 🎫\n\n"
-            "Para pedir, é só escrever aqui no chat:\n"
-            "**SET** — para pedir um set\n"
-            "**AJUDA** — para pedir ajuda\n\n"
-            "Ou toque no botão abaixo:"
+            "Um moderador vai atender aqui mesmo.",
+            view=FecharTicketView(),
         )
-        await ticket.send(
-            "Toque no botão abaixo para pedir:",
-            view=TicketButtonsView(),
-        )
-        await ticket.send("Quando resolver, um moderador fecha o ticket:",
-                          view=FecharTicketView())
         await interaction.response.send_message(
-            f"Ticket criado! Fala com a moderação aqui: {ticket.mention}",
+            f"Ticket criado! Fala com a moderação aqui: {ticket.mention}\n\n"
+            "Para pedir, é só escrever **SET** ou **AJUDA** no chat do ticket, "
+            "ou tocar no botão abaixo:",
+            view=TicketButtonsView(),
             ephemeral=True)
 
 
