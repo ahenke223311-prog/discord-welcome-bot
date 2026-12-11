@@ -486,9 +486,10 @@ async def painel_ticket(interaction: discord.Interaction):
 @bot.tree.command(name="dar-cargo", description="Dá um cargo para alguém (equipe)")
 @app_commands.describe(membro="Para quem você quer dar o cargo", cargo="Qual cargo você quer dar")
 async def dar_cargo_cmd(interaction: discord.Interaction, membro: discord.Member, cargo: discord.Role):
-    if not is_ticket_staff(interaction.user):
+    cargos_quem = {_normalizar(r.name) for r in interaction.user.roles}
+    if "lider" not in cargos_quem and "gerente" not in cargos_quem:
         await interaction.response.send_message(
-            "Só Adm, Líder, Elite, Gerente, Gerente de Farme ou Recrutador podem dar cargo.", ephemeral=True)
+            "Só Líder e Gerente podem dar cargo.", ephemeral=True)
         return
     if cargo in membro.roles:
         await interaction.response.send_message(
@@ -504,6 +505,55 @@ async def dar_cargo_cmd(interaction: discord.Interaction, membro: discord.Member
         return
     await interaction.response.send_message(
         f"✅ {membro.mention} subiu para o cargo {cargo.mention}! Parabéns! 🎉")
+
+
+# Ordem de subida, do menor para o maior
+ORDEM_CARGOS = ["Visitante", "Membro", "Elite", "Recrutador", "Gerente de Farme", "Gerente", "Líder"]
+
+@bot.tree.command(name="upar", description="Sobe uma pessoa um nível na hierarquia (só no canal upamento, só Líder e Gerente)")
+@app_commands.describe(membro="Quem você quer subir de cargo")
+async def upar_cmd(interaction: discord.Interaction, membro: discord.Member):
+    # Só no canal de upamento
+    if not interaction.channel or _normalizar(interaction.channel.name) != "upamento":
+        await interaction.response.send_message(
+            "Esse comando só funciona no canal #upamento.", ephemeral=True)
+        return
+    # Só Líder e Gerente podem usar
+    cargos_quem = {_normalizar(r.name) for r in interaction.user.roles}
+    if "lider" not in cargos_quem and "gerente" not in cargos_quem:
+        await interaction.response.send_message(
+            "Só Líder e Gerente podem subir alguém de cargo.", ephemeral=True)
+        return
+    # Qual é o cargo atual da pessoa, na ordem de subida?
+    cargos_atuais = {_normalizar(r.name): r for r in membro.roles}
+    indice_atual = -1
+    cargo_atual = None
+    for i, nome in enumerate(ORDEM_CARGOS):
+        if _normalizar(nome) in cargos_atuais:
+            indice_atual = i
+            cargo_atual = cargos_atuais[_normalizar(nome)]
+    if indice_atual >= len(ORDEM_CARGOS) - 1:
+        await interaction.response.send_message(
+            f"{membro.mention} já está no cargo mais alto da hierarquia.", ephemeral=True)
+        return
+    proximo_nome = ORDEM_CARGOS[indice_atual + 1]
+    proximo_cargo = _achar_cargo(interaction.guild, proximo_nome)
+    if not proximo_cargo:
+        await interaction.response.send_message(
+            f"O cargo {proximo_nome} não existe no servidor. Crie ele primeiro.", ephemeral=True)
+        return
+    try:
+        await membro.add_roles(proximo_cargo, reason=f"Subiu de cargo por {interaction.user} com /upar")
+        if cargo_atual:
+            await membro.remove_roles(cargo_atual, reason=f"Subiu de {cargo_atual.name} para {proximo_cargo.name}")
+    except Exception as e:
+        print(f"Erro ao subir {membro}: {e}")
+        await interaction.response.send_message(
+            "Não consegui subir essa pessoa. O cargo do Rei precisa estar acima desse cargo na lista de cargos do servidor.",
+            ephemeral=True)
+        return
+    await interaction.response.send_message(
+        f"⬆️ {membro.mention} subiu de cargo! Agora é {proximo_cargo.mention}! 🎉")
 
 
 if __name__ == "__main__":
