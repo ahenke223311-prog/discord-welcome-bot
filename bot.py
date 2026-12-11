@@ -486,13 +486,13 @@ async def painel_ticket(interaction: discord.Interaction):
 
 
 
-@bot.tree.command(name="dar-cargo", description="Dá um cargo para alguém (equipe)")
+@bot.tree.command(name="dar-cargo", description="Dá um cargo para alguém (só Adm, Líder e Gerente)")
 @app_commands.describe(membro="Para quem você quer dar o cargo", cargo="Qual cargo você quer dar")
 async def dar_cargo_cmd(interaction: discord.Interaction, membro: discord.Member, cargo: discord.Role):
     cargos_quem = {_normalizar(r.name) for r in interaction.user.roles}
-    if "lider" not in cargos_quem and "gerente" not in cargos_quem:
+    if "lider" not in cargos_quem and "gerente" not in cargos_quem and "adm" not in cargos_quem:
         await interaction.response.send_message(
-            "Só Líder e Gerente podem dar cargo.", ephemeral=True)
+            "Só Adm, Líder e Gerente podem dar cargo.", ephemeral=True)
         return
     if cargo in membro.roles:
         await interaction.response.send_message(
@@ -513,7 +513,7 @@ async def dar_cargo_cmd(interaction: discord.Interaction, membro: discord.Member
 # Ordem de subida, do menor para o maior
 ORDEM_CARGOS = ["Visitante", "Membro", "Elite", "Recrutador", "Gerente de Farme", "Gerente", "Líder"]
 
-@bot.tree.command(name="upar", description="Sobe uma pessoa um nível na hierarquia (só no canal upamento, só Líder e Gerente)")
+@bot.tree.command(name="upar", description="Sobe uma pessoa um nível na hierarquia (só no canal upamento, só Adm, Líder e Gerente)")
 @app_commands.describe(membro="Quem você quer subir de cargo")
 async def upar_cmd(interaction: discord.Interaction, membro: discord.Member):
     # Só no canal de upamento
@@ -521,11 +521,11 @@ async def upar_cmd(interaction: discord.Interaction, membro: discord.Member):
         await interaction.response.send_message(
             "Esse comando só funciona no canal #upamento.", ephemeral=True)
         return
-    # Só Líder e Gerente podem usar
+    # Só Adm, Líder e Gerente podem usar
     cargos_quem = {_normalizar(r.name) for r in interaction.user.roles}
-    if "lider" not in cargos_quem and "gerente" not in cargos_quem:
+    if "lider" not in cargos_quem and "gerente" not in cargos_quem and "adm" not in cargos_quem:
         await interaction.response.send_message(
-            "Só Líder e Gerente podem subir alguém de cargo.", ephemeral=True)
+            "Só Adm, Líder e Gerente podem subir alguém de cargo.", ephemeral=True)
         return
     # Qual é o cargo atual da pessoa, na ordem de subida?
     cargos_atuais = {_normalizar(r.name): r for r in membro.roles}
