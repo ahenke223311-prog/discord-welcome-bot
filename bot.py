@@ -558,6 +558,12 @@ class EncomendaModal(discord.ui.Modal):
             color=discord.Color.orange(),
         )
         embed.add_field(name="Quem pediu", value=interaction.user.mention, inline=False)
+        cargos = [r for r in interaction.user.roles if not r.is_default()]
+        cargos.sort(key=lambda r: r.position, reverse=True)
+        embed.add_field(
+            name="Cargos",
+            value=" ".join(r.mention for r in cargos) if cargos else "Sem cargo",
+            inline=False)
         embed.add_field(name="Item", value=f"{self.emoji} {self.item}", inline=True)
         embed.add_field(name="Quantidade", value=str(quantidade), inline=True)
         embed.add_field(name="Status", value="🟡 Aguardando", inline=True)
