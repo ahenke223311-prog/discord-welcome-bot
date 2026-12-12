@@ -44,11 +44,20 @@ def _normalizar(nome: str):
 
 
 def _achar_cargo(guild, nome):
-    """Acha um cargo ignorando maiúscula/minúscula, acento e variação de nome."""
+    """Acha um cargo ignorando maiúscula/minúscula, acento e variação de nome.
+
+    Primeiro procura o nome exato (sem acento/maiúscula). Isso evita confundir
+    "Gerente" com "Gerente de Farme": sem essa ordem, a busca por um deles
+    podia devolver o outro, dependendo da posição dos cargos no servidor.
+    Só se não houver nome exato é que aceita um cargo cujo nome contém o
+    nome procurado (ex.: "👑 Líder" para "Líder").
+    """
     alvo = _normalizar(nome)
     for cargo in guild.roles:
-        nome_cargo = _normalizar(cargo.name)
-        if nome_cargo == alvo or alvo in nome_cargo or nome_cargo in alvo:
+        if _normalizar(cargo.name) == alvo:
+            return cargo
+    for cargo in guild.roles:
+        if alvo in _normalizar(cargo.name):
             return cargo
     return None
 
@@ -557,6 +566,30 @@ async def upar_cmd(interaction: discord.Interaction, membro: discord.Member):
         return
     await interaction.response.send_message(
         f"⬆️ {membro.mention} subiu de cargo! Agora é {proximo_cargo.mention}! 🎉")
+
+
+@bot.tree.command(name="tirar-cargo", description="Tira um cargo de alguém (só Adm, Líder e Gerente)")
+@app_commands.describe(membro="De quem você quer tirar o cargo", cargo="Qual cargo você quer tirar")
+async def tirar_cargo_cmd(interaction: discord.Interaction, membro: discord.Member, cargo: discord.Role):
+    cargos_quem = {_normalizar(r.name) for r in interaction.user.roles}
+    if "lider" not in cargos_quem and "gerente" not in cargos_quem and "adm" not in cargos_quem:
+        await interaction.response.send_message(
+            "Só Adm, Líder e Gerente podem tirar cargo.", ephemeral=True)
+        return
+    if cargo not in membro.roles:
+        await interaction.response.send_message(
+            f"{membro.mention} não tem o cargo {cargo.mention}.", ephemeral=True)
+        return
+    try:
+        await membro.remove_roles(cargo, reason=f"Cargo retirado por {interaction.user} com /tirar-cargo")
+    except Exception as e:
+        print(f"Erro ao tirar cargo {cargo} de {membro}: {e}")
+        await interaction.response.send_message(
+            "Não consegui tirar esse cargo. O cargo do Rei precisa estar acima desse cargo na lista de cargos do servidor.",
+            ephemeral=True)
+        return
+    await interaction.response.send_message(
+        f"✅ Tirei o cargo {cargo.mention} de {membro.mention}.")
 
 
 if __name__ == "__main__":
