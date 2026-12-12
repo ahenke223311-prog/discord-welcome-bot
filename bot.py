@@ -62,6 +62,16 @@ def _achar_cargo(guild, nome):
     return None
 
 
+def _eh_adm(member):
+    """True se a pessoa tem o cargo ADM. Adm pode usar qualquer comando
+    em qualquer canal, sem o bloqueio de canal certo."""
+    for cargo in getattr(member, "roles", []):
+        nome = "".join(c for c in _normalizar(cargo.name) if c.isalnum())
+        if nome in ("adm", "administrador"):
+            return True
+    return False
+
+
 def is_ticket_staff(member: discord.Member):
     """True se a pessoa tem um dos cargos que atendem ticket, ou pode gerenciar cargos."""
     if member.guild_permissions.manage_roles:
@@ -305,7 +315,7 @@ class TicketButtonsView(discord.ui.View):
 
 @bot.tree.command(name="pedir-set", description="Pede um set dentro do ticket (só quem abriu o ticket)")
 async def pedir_set_cmd(interaction: discord.Interaction):
-    if not interaction.channel or not interaction.channel.name.startswith("ticket-"):
+    if (not interaction.channel or not interaction.channel.name.startswith("ticket-")) and not _eh_adm(interaction.user):
         await interaction.response.send_message(
             "Use esse comando só dentro de um ticket.", ephemeral=True)
         return
@@ -451,7 +461,7 @@ async def mostrar_fechar_cmd(interaction: discord.Interaction):
         await interaction.response.send_message(
             "Só Adm, Líder, Elite, Gerente ou Recrutador podem usar isso.", ephemeral=True)
         return
-    if not interaction.channel or not interaction.channel.name.startswith("ticket-"):
+    if (not interaction.channel or not interaction.channel.name.startswith("ticket-")) and not _eh_adm(interaction.user):
         await interaction.response.send_message(
             "Use esse comando só dentro de um ticket.", ephemeral=True)
         return
@@ -467,7 +477,7 @@ async def fechar_ticket_cmd(interaction: discord.Interaction):
         await interaction.response.send_message(
             "Só Adm, Líder, Elite, Gerente ou Recrutador podem fechar o ticket.", ephemeral=True)
         return
-    if not interaction.channel or not interaction.channel.name.startswith("ticket-"):
+    if (not interaction.channel or not interaction.channel.name.startswith("ticket-")) and not _eh_adm(interaction.user):
         await interaction.response.send_message(
             "Use esse comando só dentro de um ticket.", ephemeral=True)
         return
@@ -631,7 +641,7 @@ async def painel_encomenda(interaction: discord.Interaction):
             "Só Adm, Líder, Elite, Gerente, Gerente de Farme ou Recrutador podem colocar o painel.",
             ephemeral=True)
         return
-    if not interaction.channel or _canal_limpo(interaction.channel.name) != "pedidosencomendasd12":
+    if (not interaction.channel or _canal_limpo(interaction.channel.name) != "pedidosencomendasd12") and not _eh_adm(interaction.user):
         await interaction.response.send_message(
             "Use esse comando no canal 📦pedidos-encomendas-d12.", ephemeral=True)
         return
@@ -690,7 +700,7 @@ async def upar_cmd(interaction: discord.Interaction, membro: discord.Member):
     # Só no canal ⬆️upamento (ignora emoji, traço e maiúscula no nome do canal)
     nome_canal = _normalizar(interaction.channel.name) if interaction.channel else ""
     nome_canal = "".join(c for c in nome_canal if c.isalnum())
-    if nome_canal != "upamento":
+    if nome_canal != "upamento" and not _eh_adm(interaction.user):
         await interaction.response.send_message(
             "Esse comando só funciona no canal #⬆️upamento.", ephemeral=True)
         return
