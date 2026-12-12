@@ -165,6 +165,7 @@ async def on_ready():
         bot.add_view(TicketButtonsView())
         bot.add_view(FecharTicketView())
         bot.add_view(EncomendaPanelView())
+        bot.add_view(EncomendaEntregarView())
         synced = await bot.tree.sync()
         print(f"Comandos de barra sincronizados: {len(synced)}")
     except Exception as e:
@@ -551,7 +552,7 @@ class EncomendaModal(discord.ui.Modal):
         embed.add_field(name="Quantidade", value=str(quantidade), inline=True)
         embed.add_field(name="Status", value="🟡 Aguardando", inline=True)
         try:
-            await canal_pedidos.send(embed=embed)
+            await canal_pedidos.send(embed=embed, view=EncomendaEntregarView())
         except Exception as e:
             print(f"Erro ao mandar encomenda: {e}")
             await interaction.response.send_message(
@@ -578,6 +579,49 @@ class EncomendaPanelView(discord.ui.View):
                        custom_id="encomenda_colete")
     async def encomenda_colete(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_modal(EncomendaModal("colete", "🦺"))
+
+
+
+class EncomendaEntregueView(discord.ui.View):
+    """Botão apagado que fica no pedido depois de entregue."""
+
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="Entregue", emoji="✅", style=discord.ButtonStyle.success,
+                       custom_id="encomenda_ja_entregue", disabled=True)
+    async def ja_entregue(self, interaction: discord.Interaction, button: discord.ui.Button):
+        pass
+
+
+class EncomendaEntregarView(discord.ui.View):
+    """Botão no pedido para marcar como entregue. Todos os cargos podem,
+    menos quem só tem o cargo Visitante."""
+
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="Marcar como entregue", emoji="✅",
+                       style=discord.ButtonStyle.success, custom_id="encomenda_entregue")
+    async def marcar_entregue(self, interaction: discord.Interaction, button: discord.ui.Button):
+        cargos = [r for r in interaction.user.roles if not r.is_default()]
+        if not any(_normalizar(r.name) != "visitante" for r in cargos):
+            await interaction.response.send_message(
+                "Visitante não pode marcar o pedido como entregue.", ephemeral=True)
+            return
+        mensagem = interaction.message
+        if not mensagem or not mensagem.embeds:
+            await interaction.response.send_message(
+                "Não achei esse pedido para atualizar.", ephemeral=True)
+            return
+        embed = mensagem.embeds[0]
+        for i, campo in enumerate(embed.fields):
+            if _normalizar(campo.name) == "status":
+                embed.set_field_at(i, name="Status", value="✅ Entregue", inline=True)
+                break
+        embed.color = discord.Color.green()
+        await interaction.response.edit_message(embed=embed, view=EncomendaEntregueView())
+        print(f"Encomenda marcada como entregue por {interaction.user}")
 
 
 @bot.tree.command(name="painel-encomenda", description="Coloca o painel de encomendas neste canal (só moderadores)")
