@@ -515,8 +515,19 @@ async def dar_cargo_cmd(interaction: discord.Interaction, membro: discord.Member
             "Não consegui dar esse cargo. O cargo do Rei precisa estar acima desse cargo na lista de cargos do servidor.",
             ephemeral=True)
         return
-    await interaction.response.send_message(
+    await _responder(interaction,
         f"✅ {membro.mention} subiu para o cargo {cargo.mention}! Parabéns! 🎉")
+
+
+async def _responder(interaction, texto, ephemeral=False):
+    """Responde ao comando sem erro, mesmo se já tiver sido respondido."""
+    try:
+        if interaction.response.is_done():
+            await interaction.followup.send(texto, ephemeral=ephemeral)
+        else:
+            await interaction.response.send_message(texto, ephemeral=ephemeral)
+    except Exception as e:
+        print(f"Erro ao responder comando: {e}")
 
 
 # Ordem de subida, do menor para o maior
@@ -566,7 +577,7 @@ async def upar_cmd(interaction: discord.Interaction, membro: discord.Member):
             "Não consegui subir essa pessoa. O cargo do Rei precisa estar acima desse cargo na lista de cargos do servidor.",
             ephemeral=True)
         return
-    await interaction.response.send_message(
+    await _responder(interaction,
         f"⬆️ {membro.mention} subiu de cargo! Agora é {proximo_cargo.mention}! 🎉")
 
 
@@ -590,7 +601,7 @@ async def tirar_cargo_cmd(interaction: discord.Interaction, membro: discord.Memb
             "Não consegui tirar esse cargo. O cargo do Rei precisa estar acima desse cargo na lista de cargos do servidor.",
             ephemeral=True)
         return
-    await interaction.response.send_message(
+    await _responder(interaction,
         f"✅ Tirei o cargo {cargo.mention} de {membro.mention}.")
 
 
