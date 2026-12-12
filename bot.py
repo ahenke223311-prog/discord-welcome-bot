@@ -522,13 +522,15 @@ async def dar_cargo_cmd(interaction: discord.Interaction, membro: discord.Member
 # Ordem de subida, do menor para o maior
 ORDEM_CARGOS = ["Visitante", "Membro", "Elite", "Recrutador", "Gerente de Farme", "Gerente", "Líder"]
 
-@bot.tree.command(name="upar", description="Sobe uma pessoa um nível na hierarquia (só no canal upamento, só Adm, Líder e Gerente)")
+@bot.tree.command(name="upar", description="Sobe uma pessoa um nível na hierarquia (só no canal ⬆️upamento, só Adm, Líder e Gerente)")
 @app_commands.describe(membro="Quem você quer subir de cargo")
 async def upar_cmd(interaction: discord.Interaction, membro: discord.Member):
-    # Só no canal de upamento
-    if not interaction.channel or _normalizar(interaction.channel.name) != "upamento":
+    # Só no canal ⬆️upamento (ignora emoji, traço e maiúscula no nome do canal)
+    nome_canal = _normalizar(interaction.channel.name) if interaction.channel else ""
+    nome_canal = "".join(c for c in nome_canal if c.isalnum())
+    if nome_canal != "upamento":
         await interaction.response.send_message(
-            "Esse comando só funciona no canal #upamento.", ephemeral=True)
+            "Esse comando só funciona no canal #⬆️upamento.", ephemeral=True)
         return
     # Só Adm, Líder e Gerente podem usar
     cargos_quem = {_normalizar(r.name) for r in interaction.user.roles}
