@@ -164,6 +164,7 @@ async def on_ready():
         bot.add_view(TicketOptionsView())
         bot.add_view(TicketButtonsView())
         bot.add_view(FecharTicketView())
+        bot.add_view(EncomendaPanelView())
         synced = await bot.tree.sync()
         print(f"Comandos de barra sincronizados: {len(synced)}")
     except Exception as e:
@@ -493,6 +494,112 @@ async def painel_ticket(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed, view=TicketPanelView())
     print(f"Painel de ticket colocado em #{interaction.channel.name} por {interaction.user}")
 
+
+
+
+# ---------- Painel de encomendas (itens do jogo) ----------
+# Painel fica no canal 📦pedidos-encomendas-d12. A pessoa escolhe o item
+# (êxtase ou colete), digita a quantidade, e o pedido aparece direto no
+# canal 📦pedidos-encomendas.
+
+def _canal_limpo(nome):
+    """Nome do canal sem emoji, traço, acento ou maiúscula, para comparar."""
+    return "".join(c for c in _normalizar(nome) if c.isalnum())
+
+
+def _achar_canal(guild, nome_limpo):
+    for canal in guild.text_channels:
+        if _canal_limpo(canal.name) == nome_limpo:
+            return canal
+    return None
+
+
+class EncomendaModal(discord.ui.Modal):
+    """Janelinha para a pessoa digitar a quantidade do pedido."""
+
+    def __init__(self, item, emoji):
+        super().__init__(title=f"Encomenda de {item}")
+        self.item = item
+        self.emoji = emoji
+        self.quantidade = discord.ui.TextInput(
+            label="Quantidade",
+            placeholder="Exemplo: 10",
+            required=True,
+            max_length=6,
+        )
+        self.add_item(self.quantidade)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        texto = str(self.quantidade.value).strip()
+        if not texto.isdigit() or int(texto) <= 0:
+            await interaction.response.send_message(
+                "Digite só um número maior que zero. Exemplo: 10", ephemeral=True)
+            return
+        quantidade = int(texto)
+        canal_pedidos = _achar_canal(interaction.guild, "pedidosencomendas")
+        if not canal_pedidos:
+            await interaction.response.send_message(
+                "Não achei o canal 📦pedidos-encomendas no servidor. "
+                "Crie esse canal primeiro e tente de novo.", ephemeral=True)
+            return
+        embed = discord.Embed(
+            title="📦 Nova encomenda",
+            color=discord.Color.orange(),
+        )
+        embed.add_field(name="Quem pediu", value=interaction.user.mention, inline=False)
+        embed.add_field(name="Item", value=f"{self.emoji} {self.item}", inline=True)
+        embed.add_field(name="Quantidade", value=str(quantidade), inline=True)
+        embed.add_field(name="Status", value="🟡 Aguardando", inline=True)
+        try:
+            await canal_pedidos.send(embed=embed)
+        except Exception as e:
+            print(f"Erro ao mandar encomenda: {e}")
+            await interaction.response.send_message(
+                "Não consegui mandar seu pedido. Avise um moderador.", ephemeral=True)
+            return
+        await interaction.response.send_message(
+            f"✅ Pedido enviado! {quantidade}x {self.emoji} {self.item}. "
+            "Ele já apareceu no canal 📦pedidos-encomendas.", ephemeral=True)
+        print(f"Encomenda de {interaction.user}: {quantidade}x {self.item}")
+
+
+class EncomendaPanelView(discord.ui.View):
+    """Botões do painel de encomendas. Ficam funcionando mesmo se o Rei reiniciar."""
+
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="Êxtase", emoji="💊", style=discord.ButtonStyle.primary,
+                       custom_id="encomenda_extase")
+    async def encomenda_extase(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_modal(EncomendaModal("êxtase", "💊"))
+
+    @discord.ui.button(label="Colete", emoji="🦺", style=discord.ButtonStyle.success,
+                       custom_id="encomenda_colete")
+    async def encomenda_colete(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_modal(EncomendaModal("colete", "🦺"))
+
+
+@bot.tree.command(name="painel-encomenda", description="Coloca o painel de encomendas neste canal (só moderadores)")
+async def painel_encomenda(interaction: discord.Interaction):
+    if not is_ticket_staff(interaction.user):
+        await interaction.response.send_message(
+            "Só Adm, Líder, Elite, Gerente, Gerente de Farme ou Recrutador podem colocar o painel.",
+            ephemeral=True)
+        return
+    if not interaction.channel or _canal_limpo(interaction.channel.name) != "pedidosencomendasd12":
+        await interaction.response.send_message(
+            "Use esse comando no canal 📦pedidos-encomendas-d12.", ephemeral=True)
+        return
+    embed = discord.Embed(
+        title="📦 Fazer encomenda",
+        description="Escolha o que você quer encomendar nos botões abaixo.\n\n"
+                    "Depois é só digitar a quantidade. "
+                    "Seu pedido aparece direto no canal 📦pedidos-encomendas.",
+        color=discord.Color.orange(),
+    )
+    await interaction.response.send_message(embed=embed, view=EncomendaPanelView())
+    print(f"Painel de encomenda colocado em #{interaction.channel.name} por {interaction.user}")
 
 
 @bot.tree.command(name="dar-cargo", description="Dá um cargo para alguém (só Adm, Líder e Gerente)")
