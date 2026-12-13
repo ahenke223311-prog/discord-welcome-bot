@@ -748,6 +748,28 @@ async def upar_cmd(interaction: discord.Interaction, membro: discord.Member):
         f"⬆️ {membro.mention} subiu de cargo! Agora é {proximo_cargo.mention}! 🎉")
 
 
+def _bolinha_cor(cor):
+    """Bolinha colorida mais parecida com a cor do cargo, para a lista
+    do /tirar-cargo ficar fácil de reconhecer (o Discord não deixa
+    pintar o nome do cargo nessa lista)."""
+    if not cor or cor.value == 0:
+        return "⚪"
+    paleta = [
+        ("🔴", (255, 0, 0)),
+        ("🟠", (255, 140, 0)),
+        ("🟡", (255, 220, 0)),
+        ("🟢", (0, 200, 0)),
+        ("🔵", (0, 90, 255)),
+        ("🟣", (150, 0, 255)),
+        ("🟤", (140, 80, 40)),
+        ("⚫", (0, 0, 0)),
+        ("⚪", (255, 255, 255)),
+    ]
+    alvo = (cor.r, cor.g, cor.b)
+    return min(paleta, key=lambda item: sum(
+        (a - b) ** 2 for a, b in zip(alvo, item[1])))[0]
+
+
 async def _cargos_da_pessoa(interaction: discord.Interaction, current: str):
     """Lista TODOS os cargos do servidor, incluindo Visitante,
     para aparecerem todos na hora de escolher no /tirar-cargo.
@@ -758,7 +780,7 @@ async def _cargos_da_pessoa(interaction: discord.Interaction, current: str):
     cargos.sort(key=lambda r: r.position, reverse=True)
     busca = _normalizar(current)
     return [
-        app_commands.Choice(name=r.name[:100], value=str(r.id))
+        app_commands.Choice(name=f"{_bolinha_cor(r.color)} {r.name}"[:100], value=str(r.id))
         for r in cargos if busca in _normalizar(r.name)
     ][:25]
 
