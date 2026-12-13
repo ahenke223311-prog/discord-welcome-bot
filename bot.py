@@ -749,13 +749,12 @@ async def upar_cmd(interaction: discord.Interaction, membro: discord.Member):
 
 
 async def _cargos_da_pessoa(interaction: discord.Interaction, current: str):
-    """Lista só os cargos que a pessoa escolhida tem, incluindo Visitante,
-    para aparecerem todos na hora de escolher no /tirar-cargo."""
-    membro_id = getattr(interaction.namespace, "membro", None)
-    membro = interaction.guild.get_member(membro_id) if interaction.guild and membro_id else None
-    if not membro:
+    """Lista TODOS os cargos do servidor, incluindo Visitante,
+    para aparecerem todos na hora de escolher no /tirar-cargo.
+    Se tiver muitos cargos, é só começar a digitar o nome."""
+    if not interaction.guild:
         return []
-    cargos = [r for r in membro.roles if not r.is_default()]
+    cargos = [r for r in interaction.guild.roles if not r.is_default()]
     cargos.sort(key=lambda r: r.position, reverse=True)
     busca = _normalizar(current)
     return [
