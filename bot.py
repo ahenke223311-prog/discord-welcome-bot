@@ -664,14 +664,63 @@ async def painel_encomenda(interaction: discord.Interaction):
     print(f"Painel de encomenda colocado em #{interaction.channel.name} por {interaction.user}")
 
 
+def _bolinha_cor(cor):
+    """Bolinha colorida mais parecida com a cor do cargo, para a lista
+    do /tirar-cargo ficar fácil de reconhecer (o Discord não deixa
+    pintar o nome do cargo nessa lista)."""
+    if not cor or cor.value == 0:
+        return "⚪"
+    paleta = [
+        ("🔴", (255, 0, 0)),
+        ("🟠", (255, 140, 0)),
+        ("🟡", (255, 220, 0)),
+        ("🟢", (0, 200, 0)),
+        ("🔵", (0, 90, 255)),
+        ("🟣", (150, 0, 255)),
+        ("🟤", (140, 80, 40)),
+        ("⚫", (0, 0, 0)),
+        ("⚪", (255, 255, 255)),
+    ]
+    alvo = (cor.r, cor.g, cor.b)
+    return min(paleta, key=lambda item: sum(
+        (a - b) ** 2 for a, b in zip(alvo, item[1])))[0]
+
+
+async def _cargos_da_pessoa(interaction: discord.Interaction, current: str):
+    """Lista TODOS os cargos do servidor, incluindo Visitante,
+    para aparecerem todos na hora de escolher no /tirar-cargo.
+    Se tiver muitos cargos, é só começar a digitar o nome."""
+    if not interaction.guild:
+        return []
+    cargos = [r for r in interaction.guild.roles if not r.is_default()]
+    cargos.sort(key=lambda r: r.position, reverse=True)
+    busca = _normalizar(current)
+    return [
+        app_commands.Choice(name=f"{_bolinha_cor(r.color)} {r.name}"[:100], value=str(r.id))
+        for r in cargos if busca in _normalizar(r.name)
+    ][:25]
+
+
 @bot.tree.command(name="dar-cargo", description="Dá um cargo para alguém (só Adm, Líder e Gerente)")
 @app_commands.describe(membro="Para quem você quer dar o cargo", cargo="Qual cargo você quer dar")
-async def dar_cargo_cmd(interaction: discord.Interaction, membro: discord.Member, cargo: discord.Role):
+@app_commands.autocomplete(cargo=_cargos_da_pessoa)
+async def dar_cargo_cmd(interaction: discord.Interaction, membro: discord.Member, cargo: str):
     cargos_quem = {_normalizar(r.name) for r in interaction.user.roles}
     if "lider" not in cargos_quem and "gerente" not in cargos_quem and "adm" not in cargos_quem:
         await interaction.response.send_message(
             "Só Adm, Líder e Gerente podem dar cargo.", ephemeral=True)
         return
+    # O cargo vem da lista (ID) ou digitado (nome)
+    cargo_obj = None
+    if cargo.isdigit():
+        cargo_obj = interaction.guild.get_role(int(cargo)) if interaction.guild else None
+    if not cargo_obj:
+        cargo_obj = _achar_cargo(interaction.guild, cargo) if interaction.guild else None
+    if not cargo_obj:
+        await interaction.response.send_message(
+            "Não achei esse cargo. Escolha um cargo da lista.", ephemeral=True)
+        return
+    cargo = cargo_obj
     if cargo in membro.roles:
         await interaction.response.send_message(
             f"{membro.mention} já tem o cargo {cargo.mention}.", ephemeral=True)
@@ -748,43 +797,6 @@ async def upar_cmd(interaction: discord.Interaction, membro: discord.Member):
         return
     await _responder(interaction,
         f"⬆️ {membro.mention} subiu de cargo! Agora é {proximo_cargo.mention}! 🎉")
-
-
-def _bolinha_cor(cor):
-    """Bolinha colorida mais parecida com a cor do cargo, para a lista
-    do /tirar-cargo ficar fácil de reconhecer (o Discord não deixa
-    pintar o nome do cargo nessa lista)."""
-    if not cor or cor.value == 0:
-        return "⚪"
-    paleta = [
-        ("🔴", (255, 0, 0)),
-        ("🟠", (255, 140, 0)),
-        ("🟡", (255, 220, 0)),
-        ("🟢", (0, 200, 0)),
-        ("🔵", (0, 90, 255)),
-        ("🟣", (150, 0, 255)),
-        ("🟤", (140, 80, 40)),
-        ("⚫", (0, 0, 0)),
-        ("⚪", (255, 255, 255)),
-    ]
-    alvo = (cor.r, cor.g, cor.b)
-    return min(paleta, key=lambda item: sum(
-        (a - b) ** 2 for a, b in zip(alvo, item[1])))[0]
-
-
-async def _cargos_da_pessoa(interaction: discord.Interaction, current: str):
-    """Lista TODOS os cargos do servidor, incluindo Visitante,
-    para aparecerem todos na hora de escolher no /tirar-cargo.
-    Se tiver muitos cargos, é só começar a digitar o nome."""
-    if not interaction.guild:
-        return []
-    cargos = [r for r in interaction.guild.roles if not r.is_default()]
-    cargos.sort(key=lambda r: r.position, reverse=True)
-    busca = _normalizar(current)
-    return [
-        app_commands.Choice(name=f"{_bolinha_cor(r.color)} {r.name}"[:100], value=str(r.id))
-        for r in cargos if busca in _normalizar(r.name)
-    ][:25]
 
 
 @bot.tree.command(name="tirar-cargo", description="Tira um cargo de alguém (só Adm, Líder e Gerente)")
