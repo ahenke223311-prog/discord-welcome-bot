@@ -902,7 +902,6 @@ async def aviso(interaction: discord.Interaction, texto: str):
             ephemeral=True)
         return
     embed = discord.Embed(
-        title="🚨 AVISO IMPORTANTE 🚨",
         description=(f"{texto}\n\n"
                      "━━━━━━━━━━━━━━━━━━━━\n"
                      "Obrigado pela atenção! 🙏"),
@@ -911,11 +910,15 @@ async def aviso(interaction: discord.Interaction, texto: str):
     embed.set_author(name="Xadrez New • Aviso oficial")
     embed.set_footer(text=f"Equipe Xadrez New • Enviado por {interaction.user.display_name}")
     arquivo = None
+    embeds = [embed]
     caminho_giroflex = os.path.join(os.path.dirname(os.path.abspath(__file__)), "giroflex.gif")
     if os.path.exists(caminho_giroflex):
-        embed.set_image(url="attachment://giroflex.gif")
+        # topo da mensagem: giroflex menor em cada canto, com o título no meio
+        topo = discord.Embed(color=discord.Color.red())
+        topo.set_image(url="attachment://giroflex.gif")
+        embeds = [topo, embed]
         arquivo = discord.File(caminho_giroflex, filename="giroflex.gif")
-    await canal.send(content="@everyone", embed=embed, file=arquivo,
+    await canal.send(content="@everyone", embeds=embeds, file=arquivo,
                      allowed_mentions=discord.AllowedMentions(everyone=True))
     await _responder(interaction, f"✅ Aviso enviado no canal {canal.mention}!")
 
