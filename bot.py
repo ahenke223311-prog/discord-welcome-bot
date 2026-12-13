@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime, timezone
 import unicodedata
 import os
 import discord
@@ -875,6 +876,38 @@ async def tirar_cargo_cmd(interaction: discord.Interaction, membro: discord.Memb
         return
     await _responder(interaction,
         f"✅ Tirei o cargo {cargo.mention} de {membro.mention}.")
+
+
+
+@bot.tree.command(name="aviso", description="Manda um aviso no canal de avisos marcando todo mundo (só a equipe do ticket)")
+@app_commands.describe(texto="O texto do aviso")
+async def aviso(interaction: discord.Interaction, texto: str):
+    if not is_ticket_staff(interaction.user):
+        await interaction.response.send_message(
+            "Só a equipe do ticket (Adm, Líder, Elite, Gerente, Gerente de Farme e Recrutador) pode mandar aviso. 🔒",
+            ephemeral=True)
+        return
+    texto = (texto or "").strip()
+    if not texto:
+        await interaction.response.send_message("Escreva o texto do aviso. ✍️", ephemeral=True)
+        return
+    canal = None
+    for c in interaction.guild.text_channels:
+        if _canal_limpo(c.name) == "avisos":
+            canal = c
+            break
+    if not canal:
+        await interaction.response.send_message(
+            "Não achei o canal 🚨avisos no servidor. Crie um canal com esse nome e tente de novo. 👀",
+            ephemeral=True)
+        return
+    embed = discord.Embed(title="🚨 Aviso", description=texto,
+                          color=discord.Color.orange(),
+                          timestamp=datetime.now(timezone.utc))
+    embed.set_footer(text=f"Enviado por {interaction.user.display_name}")
+    await canal.send(content="@everyone", embed=embed,
+                     allowed_mentions=discord.AllowedMentions(everyone=True))
+    await _responder(interaction, f"✅ Aviso enviado no canal {canal.mention}!")
 
 
 if __name__ == "__main__":
