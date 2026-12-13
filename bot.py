@@ -167,6 +167,47 @@ async def _arrumar_tickets_antigos():
                 print(f"Não consegui arrumar {canal.name}: {e}")
 
 
+
+def _nome_limpo(nome):
+    return "".join(c for c in _normalizar(nome or "") if c.isalnum())
+
+
+def _canal_familia_real(canal):
+    """True se o canal (ou a categoria dele) tem familia-real no nome."""
+    if "familiareal" in _nome_limpo(getattr(canal, "name", "")):
+        return True
+    categoria = getattr(canal, "category", None)
+    return bool(categoria and "familiareal" in _nome_limpo(categoria.name))
+
+
+async def _esconder_familia_real_da_d12():
+    """Esconde os canais da Parceria Família Real de quem tem o cargo
+    Parceria D12. Roda quando o Rei liga e quando um canal novo é criado."""
+    for guild in bot.guilds:
+        cargo_d12 = _achar_cargo(guild, "Parceria D12")
+        if not cargo_d12:
+            continue
+        for canal in guild.channels:
+            if not _canal_familia_real(canal):
+                continue
+            try:
+                atual = canal.overwrites.get(cargo_d12)
+                if atual and atual.view_channel is False:
+                    continue
+                await canal.set_permissions(
+                    cargo_d12, view_channel=False,
+                    reason="Parceria D12 não vê os canais da Parceria Família Real")
+                print(f"Canal #{canal.name} escondido da Parceria D12")
+            except Exception as e:
+                print(f"Não consegui esconder #{canal.name} da Parceria D12: {e}")
+
+
+@bot.event
+async def on_guild_channel_create(canal):
+    """Canal novo da Família Real já nasce escondido da Parceria D12."""
+    await _esconder_familia_real_da_d12()
+
+
 @bot.event
 async def on_ready():
     print(f"✅ Bot online como {bot.user} (ID: {bot.user.id})")
@@ -174,6 +215,7 @@ async def on_ready():
     try:
         await _garantir_cargos_equipe()
         await _arrumar_tickets_antigos()
+        await _esconder_familia_real_da_d12()
         bot.add_view(TicketPanelView())
         bot.add_view(TicketOptionsView())
         bot.add_view(TicketButtonsView())
