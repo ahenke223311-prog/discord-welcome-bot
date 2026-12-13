@@ -148,7 +148,11 @@ async def _arrumar_tickets_antigos():
             try:
                 overwrites = dict(canal.overwrites)
                 mudou = False
-                for nome in STAFF_ROLE_NAMES + ["Visitante"]:
+                visitante = _achar_cargo(guild, "Visitante")
+                if visitante and visitante in overwrites:
+                    del overwrites[visitante]
+                    mudou = True
+                for nome in STAFF_ROLE_NAMES:
                     cargo = _achar_cargo(guild, nome)
                     if not cargo:
                         continue
@@ -410,11 +414,9 @@ class TicketPanelView(discord.ui.View):
             member: discord.PermissionOverwrite(read_messages=True, send_messages=True, read_message_history=True),
             guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True, read_message_history=True),
         }
-        # Cargo Visitante também pode ver e usar o ticket (pedir set / ajuda)
-        visitante_role = _achar_cargo(guild, "Visitante")
-        if visitante_role:
-            overwrites[visitante_role] = discord.PermissionOverwrite(
-                read_messages=True, send_messages=True, read_message_history=True)
+        # Só quem abriu e a equipe veem o ticket.
+        # O cargo Visitante NÃO ganha acesso, senão todos os Visitantes
+        # conseguiriam ver o ticket dos outros.
         # Só os cargos Adm, Líder, Elite e Gerente podem ver e atender o ticket
         for role_name in STAFF_ROLE_NAMES:
             staff_role = _achar_cargo(guild, role_name)
