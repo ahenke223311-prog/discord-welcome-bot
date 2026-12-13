@@ -748,14 +748,42 @@ async def upar_cmd(interaction: discord.Interaction, membro: discord.Member):
         f"⬆️ {membro.mention} subiu de cargo! Agora é {proximo_cargo.mention}! 🎉")
 
 
+async def _cargos_da_pessoa(interaction: discord.Interaction, current: str):
+    """Lista só os cargos que a pessoa escolhida tem, incluindo Visitante,
+    para aparecerem todos na hora de escolher no /tirar-cargo."""
+    membro_id = getattr(interaction.namespace, "membro", None)
+    membro = interaction.guild.get_member(membro_id) if interaction.guild and membro_id else None
+    if not membro:
+        return []
+    cargos = [r for r in membro.roles if not r.is_default()]
+    cargos.sort(key=lambda r: r.position, reverse=True)
+    busca = _normalizar(current)
+    return [
+        app_commands.Choice(name=r.name[:100], value=str(r.id))
+        for r in cargos if busca in _normalizar(r.name)
+    ][:25]
+
+
 @bot.tree.command(name="tirar-cargo", description="Tira um cargo de alguém (só Adm, Líder e Gerente)")
 @app_commands.describe(membro="De quem você quer tirar o cargo", cargo="Qual cargo você quer tirar")
-async def tirar_cargo_cmd(interaction: discord.Interaction, membro: discord.Member, cargo: discord.Role):
+@app_commands.autocomplete(cargo=_cargos_da_pessoa)
+async def tirar_cargo_cmd(interaction: discord.Interaction, membro: discord.Member, cargo: str):
     cargos_quem = {_normalizar(r.name) for r in interaction.user.roles}
     if "lider" not in cargos_quem and "gerente" not in cargos_quem and "adm" not in cargos_quem:
         await interaction.response.send_message(
             "Só Adm, Líder e Gerente podem tirar cargo.", ephemeral=True)
         return
+    # O cargo vem da lista (ID) ou digitado (nome)
+    cargo_obj = None
+    if cargo.isdigit():
+        cargo_obj = interaction.guild.get_role(int(cargo)) if interaction.guild else None
+    if not cargo_obj:
+        cargo_obj = _achar_cargo(interaction.guild, cargo) if interaction.guild else None
+    if not cargo_obj:
+        await interaction.response.send_message(
+            "Não achei esse cargo. Escolha um cargo da lista.", ephemeral=True)
+        return
+    cargo = cargo_obj
     if cargo not in membro.roles:
         await interaction.response.send_message(
             f"{membro.mention} não tem o cargo {cargo.mention}.", ephemeral=True)
