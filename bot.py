@@ -446,7 +446,10 @@ class FecharTicketView(discord.ui.View):
             await interaction.response.send_message(
                 "Só Adm, Líder, Elite, Gerente, Gerente de Farme ou Recrutador podem fechar o ticket.", ephemeral=True)
             return
-        await interaction.response.send_message("Fechando este ticket em 5 segundos...")
+        try:
+            await interaction.response.send_message("Fechando este ticket em 5 segundos...")
+        except Exception:
+            pass
         await asyncio.sleep(5)
         try:
             await interaction.channel.delete(reason="Ticket fechado por moderador")
@@ -548,7 +551,10 @@ async def fechar_ticket_cmd(interaction: discord.Interaction):
         await interaction.response.send_message(
             "Use esse comando só dentro de um ticket.", ephemeral=True)
         return
-    await interaction.response.send_message("Fechando este ticket em 5 segundos...")
+    try:
+        await interaction.response.send_message("Fechando este ticket em 5 segundos...")
+    except Exception:
+        pass
     await asyncio.sleep(5)
     try:
         await interaction.channel.delete(reason="Ticket fechado por moderador")
