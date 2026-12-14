@@ -1281,10 +1281,15 @@ async def listar_aniversarios(interaction: discord.Interaction):
 
 
 
-# As respostas dos comandos somem sozinhas depois de 3 segundos:
-# ninguém precisa ver essas mensagens, nem quem usou o comando.
-# Painéis, avisos, aniversários, vendas e encomendas ficam normal.
-_COMANDOS_QUE_FICAM = {"pedir-set", "mostrar-fechar", "aniversarios", "fechar-ticket"}
+# As respostas de TODOS os comandos e painéis somem sozinhas depois
+# de 3 segundos: ninguém precisa ver essas mensagens, nem quem usou.
+# Os painéis, avisos, aniversários, vendas e encomendas ficam normal.
+# Só não apaga: botão que abre janelinha (a resposta é a janelinha)
+# e o botão de entregue (ele edita a mensagem do pedido).
+_BOTOES_QUE_NAO_APAGAM = {
+    "encomenda_extase", "encomenda_colete", "encomenda_entregue",
+    "venda_extase", "venda_colete", "cadastrar_aniversario",
+}
 
 
 async def _apagar_resposta(interaction):
@@ -1297,8 +1302,16 @@ async def _apagar_resposta(interaction):
 
 @bot.event
 async def on_app_command_completion(interaction, command):
-    if command.name not in _COMANDOS_QUE_FICAM:
-        asyncio.create_task(_apagar_resposta(interaction))
+    asyncio.create_task(_apagar_resposta(interaction))
+
+
+@bot.event
+async def on_interaction(interaction):
+    if interaction.type in (discord.InteractionType.component,
+                            discord.InteractionType.modal_submit):
+        custom_id = (interaction.data or {}).get("custom_id", "")
+        if custom_id not in _BOTOES_QUE_NAO_APAGAM:
+            asyncio.create_task(_apagar_resposta(interaction))
 
 if __name__ == "__main__":
     if not TOKEN:
