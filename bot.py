@@ -966,8 +966,8 @@ class VendaModal(discord.ui.Modal):
         self.pra_quem = discord.ui.TextInput(
             label="Pra quem vendeu", placeholder="Nome de quem comprou", max_length=100)
         self.add_item(self.quem_vendeu)
-        self.add_item(self.quantidade)
         self.add_item(self.pra_quem)
+        self.add_item(self.quantidade)
 
     async def on_submit(self, interaction: discord.Interaction):
         try:
@@ -988,8 +988,8 @@ class VendaModal(discord.ui.Modal):
             description=(
                 f"{self.emoji} **Item:** {self.item}\n"
                 f"👤 **Quem vendeu:** {self.quem_vendeu.value.strip()}\n"
-                f"🔢 **Quantidade:** {quantidade}\n"
-                f"🛒 **Pra quem vendeu:** {self.pra_quem.value.strip()}"),
+                f"🛒 **Pra quem vendeu:** {self.pra_quem.value.strip()}\n"
+                f"🔢 **Quantidade:** {quantidade}"),
             color=discord.Color.green(),
             timestamp=datetime.now(timezone.utc))
         embed.set_footer(text=f"Registrado por {interaction.user.display_name} • Xadrez New")
