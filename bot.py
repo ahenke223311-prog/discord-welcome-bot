@@ -142,17 +142,32 @@ async def _garantir_cargos_equipe():
 
 
 async def _arrumar_tickets_antigos():
-    """Dá acesso aos tickets antigos para a equipe atual (inclui Recrutador)."""
+    """Arruma tickets antigos e de ausência: só quem abriu e a equipe
+    do ticket veem e atendem. Quem não tem cargo da equipe não atende."""
     for guild in bot.guilds:
+        cargos_equipe = set()
+        for nome in STAFF_ROLE_NAMES:
+            cargo = _achar_cargo(guild, nome)
+            if cargo:
+                cargos_equipe.add(cargo.id)
         for canal in guild.text_channels:
-            if not canal.name.startswith("ticket-"):
+            if not (canal.name.startswith("ticket-") or canal.name.startswith("ausencia-")):
                 continue
             try:
                 overwrites = dict(canal.overwrites)
                 mudou = False
-                visitante = _achar_cargo(guild, "Visitante")
-                if visitante and visitante in overwrites:
-                    del overwrites[visitante]
+                # Tira o acesso de qualquer cargo que não seja da equipe
+                for alvo in list(overwrites):
+                    if isinstance(alvo, discord.Role) and not alvo.is_default() \
+                            and alvo.id not in cargos_equipe:
+                        del overwrites[alvo]
+                        mudou = True
+                # Todo mundo bloqueado
+                atual_todos = overwrites.get(guild.default_role)
+                if not atual_todos or atual_todos.read_messages is not False:
+                    overwrites[guild.default_role] = discord.PermissionOverwrite(
+                        read_messages=False, send_messages=False,
+                        read_message_history=False, add_reactions=False)
                     mudou = True
                 for nome in STAFF_ROLE_NAMES:
                     cargo = _achar_cargo(guild, nome)
