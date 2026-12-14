@@ -228,6 +228,7 @@ async def on_ready():
         bot.add_view(EncomendaPanelView())
         bot.add_view(EncomendaEntregarView())
         bot.add_view(AniversarioPanelView())
+        bot.add_view(VendasPanelView())
         synced = await bot.tree.sync()
         print(f"Comandos de barra sincronizados: {len(synced)}")
     except Exception as e:
@@ -928,6 +929,118 @@ async def aviso(interaction: discord.Interaction, texto: str):
     await _responder(interaction, f"✅ Aviso enviado no canal {canal.mention}!")
 
 
+
+
+# ---------- Vendas / relatório ----------
+def _canal_vendas(guild):
+    for canal in guild.text_channels:
+        if _canal_limpo(canal.name) == "vendasrelatorio":
+            return canal
+    return None
+
+
+def _pode_registrar_venda(member):
+    # Todos os cargos podem, menos Visitante, Parceria Família Real
+    # e Parceria D12. Quem só tem esses cargos, ou nenhum, não pode.
+    if member.guild_permissions.administrator:
+        return True
+    for cargo in member.roles:
+        if cargo.is_default():
+            continue
+        nome = _nome_limpo(cargo.name)
+        if nome in ("visitante", "parceriafamiliareal", "parceriad12"):
+            continue
+        return True
+    return False
+
+
+class VendaModal(discord.ui.Modal):
+    def __init__(self, item, emoji):
+        super().__init__(title=f"{emoji} Registrar venda de {item.lower()}")
+        self.item = item
+        self.emoji = emoji
+        self.quem_vendeu = discord.ui.TextInput(
+            label="Quem vendeu", placeholder="Nome de quem vendeu", max_length=100)
+        self.quantidade = discord.ui.TextInput(
+            label="Quantidade", placeholder="Exemplo: 10", max_length=6)
+        self.pra_quem = discord.ui.TextInput(
+            label="Pra quem vendeu", placeholder="Nome de quem comprou", max_length=100)
+        self.add_item(self.quem_vendeu)
+        self.add_item(self.quantidade)
+        self.add_item(self.pra_quem)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            quantidade = int(self.quantidade.value.strip())
+            if quantidade <= 0:
+                raise ValueError
+        except ValueError:
+            await interaction.response.send_message(
+                "A quantidade precisa ser um número maior que zero. 👀", ephemeral=True)
+            return
+        canal = _canal_vendas(interaction.guild)
+        if not canal:
+            await interaction.response.send_message(
+                "Não achei o canal 📊vendas-relatório no servidor. 👀", ephemeral=True)
+            return
+        embed = discord.Embed(
+            title="📊 Venda registrada",
+            description=(
+                f"{self.emoji} **Item:** {self.item}\n"
+                f"👤 **Quem vendeu:** {self.quem_vendeu.value.strip()}\n"
+                f"🔢 **Quantidade:** {quantidade}\n"
+                f"🛒 **Pra quem vendeu:** {self.pra_quem.value.strip()}"),
+            color=discord.Color.green(),
+            timestamp=datetime.now(timezone.utc))
+        embed.set_footer(text=f"Registrado por {interaction.user.display_name} • Xadrez New")
+        await canal.send(embed=embed)
+        await interaction.response.send_message(
+            f"✅ Venda de {self.item.lower()} registrada no canal {canal.mention}! 📊",
+            ephemeral=True)
+
+
+class VendasPanelView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    async def _abrir(self, interaction, item, emoji):
+        if not _pode_registrar_venda(interaction.user):
+            await interaction.response.send_message(
+                "Você não tem permissão para registrar venda. 🔒", ephemeral=True)
+            return
+        await interaction.response.send_modal(VendaModal(item, emoji))
+
+    @discord.ui.button(label="Êxtase", emoji="💊",
+                       style=discord.ButtonStyle.primary, custom_id="venda_extase")
+    async def extase(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._abrir(interaction, "Êxtase", "💊")
+
+    @discord.ui.button(label="Colete", emoji="🦺",
+                       style=discord.ButtonStyle.primary, custom_id="venda_colete")
+    async def colete(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._abrir(interaction, "Colete", "🦺")
+
+
+@bot.tree.command(name="painel-vendas", description="Coloca o painel de registrar venda no canal 📊vendas-relatório (só a equipe)")
+async def painel_vendas(interaction: discord.Interaction):
+    if not is_ticket_staff(interaction.user):
+        await interaction.response.send_message(
+            "Só a equipe do ticket pode colocar o painel de vendas. 🔒", ephemeral=True)
+        return
+    canal = _canal_vendas(interaction.guild)
+    if not canal:
+        await interaction.response.send_message(
+            "Não achei o canal 📊vendas-relatório no servidor. Crie um canal com esse nome e tente de novo. 👀",
+            ephemeral=True)
+        return
+    embed = discord.Embed(
+        title="📊 Registrar venda",
+        description=("Toque no item vendido para registrar. 💊🦺\n\n"
+                     "Você vai colocar **quem vendeu**, a **quantidade** "
+                     "e **pra quem vendeu**."),
+        color=discord.Color.green())
+    await canal.send(embed=embed, view=VendasPanelView())
+    await _responder(interaction, f"✅ Painel de vendas colocado no canal {canal.mention}!")
 
 # ---------- Aniversários ----------
 # Todo mundo cadastra o próprio aniversário pelo botão no canal
