@@ -229,6 +229,7 @@ async def on_ready():
         bot.add_view(EncomendaEntregarView())
         bot.add_view(AniversarioPanelView())
         bot.add_view(VendasPanelView())
+        bot.add_view(AusenciaPanelView())
         synced = await bot.tree.sync()
         print(f"Comandos de barra sincronizados: {len(synced)}")
     except Exception as e:
@@ -963,6 +964,116 @@ async def aviso(interaction: discord.Interaction, texto: str):
 
 
 
+
+# ---------- Ticket de ausência ----------
+def _canal_ausencia(guild):
+    for canal in guild.text_channels:
+        if _canal_limpo(canal.name) == "ausencia":
+            return canal
+    return None
+
+
+class AusenciaModal(discord.ui.Modal, title="💤 Minha ausência"):
+    dias = discord.ui.TextInput(
+        label="Quantos dias vai ficar fora?", placeholder="Exemplo: 5", max_length=3)
+    motivo = discord.ui.TextInput(
+        label="Motivo", placeholder="Exemplo: Viagem com a família",
+        style=discord.TextStyle.paragraph, max_length=500)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            dias = int(self.dias.value.strip())
+            if dias <= 0:
+                raise ValueError
+        except ValueError:
+            await interaction.response.send_message(
+                "A quantidade de dias precisa ser um número maior que zero. 👀",
+                ephemeral=True)
+            return
+        guild = interaction.guild
+        member = interaction.user
+        nome = f"ausencia-{member.name.lower().replace(' ', '-')}"[:90]
+        existente = discord.utils.get(guild.text_channels, name=nome)
+        if existente:
+            await interaction.response.send_message(
+                f"Você já tem um ticket de ausência aberto: {existente.mention}",
+                ephemeral=True)
+            return
+        overwrites = {
+            guild.default_role: discord.PermissionOverwrite(
+                read_messages=False, send_messages=False,
+                read_message_history=False, add_reactions=False),
+            member: discord.PermissionOverwrite(
+                read_messages=True, send_messages=True, read_message_history=True),
+            guild.me: discord.PermissionOverwrite(
+                read_messages=True, send_messages=True, read_message_history=True),
+        }
+        # Só quem abriu e a equipe do ticket veem
+        for role_name in STAFF_ROLE_NAMES:
+            staff_role = _achar_cargo(guild, role_name)
+            if staff_role:
+                overwrites[staff_role] = discord.PermissionOverwrite(
+                    read_messages=True, send_messages=True, read_message_history=True)
+        try:
+            ticket = await guild.create_text_channel(
+                nome, overwrites=overwrites,
+                topic=f"Ausência de {member} (ID: {member.id})",
+                reason=f"Ticket de ausência aberto por {member}")
+        except Exception as e:
+            print(f"Erro ao criar ticket de ausência para {member}: {e}")
+            await interaction.response.send_message(
+                "Não consegui criar seu ticket de ausência. Avise um moderador.",
+                ephemeral=True)
+            return
+        embed = discord.Embed(
+            title="💤 Ticket de ausência",
+            description=(
+                f"👤 **Quem abriu:** {member.mention}\n"
+                f"📅 **Dias fora:** {dias}\n"
+                f"📝 **Motivo:** {self.motivo.value.strip()}\n\n"
+                "🔒 Só quem abriu e a equipe veem este ticket."),
+            color=discord.Color.blurple(),
+            timestamp=datetime.now(timezone.utc))
+        if member.display_avatar:
+            embed.set_thumbnail(url=member.display_avatar.url)
+        embed.set_footer(text="Equipe Xadrez New")
+        await ticket.send(embed=embed, view=FecharTicketView())
+        await interaction.response.send_message(
+            f"💤 Ticket de ausência criado! Fala com a equipe aqui: {ticket.mention}",
+            ephemeral=True)
+
+
+class AusenciaPanelView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="Avisar minha ausência", emoji="💤",
+                       style=discord.ButtonStyle.primary, custom_id="ausencia_abrir")
+    async def abrir(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_modal(AusenciaModal())
+
+
+@bot.tree.command(name="painel-ausencia", description="Coloca o painel de ausência no canal 💤ausência (só a equipe)")
+async def painel_ausencia(interaction: discord.Interaction):
+    if not is_ticket_staff(interaction.user):
+        await interaction.response.send_message(
+            "Só a equipe do ticket pode colocar o painel de ausência. 🔒", ephemeral=True)
+        return
+    canal = _canal_ausencia(interaction.guild)
+    if not canal:
+        await interaction.response.send_message(
+            "Não achei o canal 💤ausência no servidor. Crie um canal com esse nome e tente de novo. 👀",
+            ephemeral=True)
+        return
+    embed = discord.Embed(
+        title="💤 Avisar ausência",
+        description=("Vai ficar fora uns dias? Toque no botão abaixo. 💤\n\n"
+                     "Você vai colocar **quantos dias** vai ficar fora "
+                     "e o **motivo**."),
+        color=discord.Color.blurple())
+    await canal.send(embed=embed, view=AusenciaPanelView())
+    await _responder(interaction, f"✅ Painel de ausência colocado no canal {canal.mention}!")
+
 # ---------- Vendas / relatório ----------
 def _canal_vendas(guild):
     for canal in guild.text_channels:
@@ -1318,7 +1429,7 @@ async def listar_aniversarios(interaction: discord.Interaction):
 # e o botão de entregue (ele edita a mensagem do pedido).
 _BOTOES_QUE_NAO_APAGAM = {
     "encomenda_extase", "encomenda_colete", "encomenda_entregue",
-    "venda_extase", "venda_colete", "cadastrar_aniversario",
+    "venda_extase", "venda_colete", "cadastrar_aniversario", "ausencia_abrir",
 }
 
 
