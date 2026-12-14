@@ -553,7 +553,8 @@ async def painel_ticket(interaction: discord.Interaction):
                     "Só você e a moderação vão ver. Um moderador vai atender você lá dentro.",
         color=discord.Color.blurple(),
     )
-    await interaction.response.send_message(embed=embed, view=TicketPanelView())
+    await interaction.channel.send(embed=embed, view=TicketPanelView())
+    await interaction.response.send_message("✅ Painel de ticket colocado!", ephemeral=True)
     print(f"Painel de ticket colocado em #{interaction.channel.name} por {interaction.user}")
 
 
@@ -709,7 +710,8 @@ async def painel_encomenda(interaction: discord.Interaction):
                     "Seu pedido aparece direto no canal 📦pedidos-encomendas.",
         color=discord.Color.orange(),
     )
-    await interaction.response.send_message(embed=embed, view=EncomendaPanelView())
+    await interaction.channel.send(embed=embed, view=EncomendaPanelView())
+    await interaction.response.send_message("✅ Painel de encomenda colocado!", ephemeral=True)
     print(f"Painel de encomenda colocado em #{interaction.channel.name} por {interaction.user}")
 
 
@@ -786,7 +788,7 @@ async def dar_cargo_cmd(interaction: discord.Interaction, membro: discord.Member
         f"✅ {membro.mention} subiu para o cargo {cargo.mention}! Parabéns! 🎉")
 
 
-async def _responder(interaction, texto, ephemeral=False):
+async def _responder(interaction, texto, ephemeral=True):
     """Responde ao comando sem erro, mesmo se já tiver sido respondido."""
     try:
         if interaction.response.is_done():
@@ -1277,6 +1279,26 @@ async def listar_aniversarios(interaction: discord.Interaction):
                           color=discord.Color.from_rgb(255, 105, 180))
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
+
+
+# As respostas dos comandos somem sozinhas depois de 3 segundos:
+# ninguém precisa ver essas mensagens, nem quem usou o comando.
+# Painéis, avisos, aniversários, vendas e encomendas ficam normal.
+_COMANDOS_QUE_FICAM = {"pedir-set", "mostrar-fechar", "aniversarios", "fechar-ticket"}
+
+
+async def _apagar_resposta(interaction):
+    await asyncio.sleep(3)
+    try:
+        await interaction.delete_original_response()
+    except Exception:
+        pass
+
+
+@bot.event
+async def on_app_command_completion(interaction, command):
+    if command.name not in _COMANDOS_QUE_FICAM:
+        asyncio.create_task(_apagar_resposta(interaction))
 
 if __name__ == "__main__":
     if not TOKEN:
