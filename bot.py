@@ -1,10 +1,10 @@
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta, date
 import unicodedata
 import os
 import discord
 from discord import app_commands
-from discord.ext import commands
+from discord.ext import commands, tasks
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -217,6 +217,9 @@ async def on_ready():
         await _garantir_cargos_equipe()
         await _arrumar_tickets_antigos()
         await _esconder_familia_real_da_d12()
+        await _carregar_aniversarios()
+        if not _checar_aniversarios.is_running():
+            _checar_aniversarios.start()
         bot.add_view(TicketPanelView())
         bot.add_view(TicketOptionsView())
         bot.add_view(TicketButtonsView())
@@ -921,6 +924,178 @@ async def aviso(interaction: discord.Interaction, texto: str):
     await canal.send(content="@everyone", embeds=embeds, file=arquivo,
                      allowed_mentions=discord.AllowedMentions(everyone=True))
     await _responder(interaction, f"✅ Aviso enviado no canal {canal.mention}!")
+
+
+
+# ---------- Aniversários ----------
+# Os cadastros ficam guardados num canal privado chamado dados-rei,
+# para não se perderem quando o Rei atualiza.
+_aniversarios = {}          # (guild_id, user_id) -> (dia, mes)
+_parabens_enviados = set()  # (guild_id, user_id, ano)
+
+
+def _agora_brasil():
+    return datetime.now(timezone.utc) - timedelta(hours=3)
+
+
+async def _canal_dados(guild, criar=False):
+    for canal in guild.text_channels:
+        if _canal_limpo(canal.name) == "dadosrei":
+            return canal
+    if not criar:
+        return None
+    permissoes = {
+        guild.default_role: discord.PermissionOverwrite(view_channel=False),
+        guild.me: discord.PermissionOverwrite(view_channel=True, send_messages=True,
+                                              read_message_history=True),
+    }
+    for nome in STAFF_ROLE_NAMES:
+        cargo = _achar_cargo(guild, nome)
+        if cargo:
+            permissoes[cargo] = discord.PermissionOverwrite(
+                view_channel=True, send_messages=False, read_message_history=True)
+    try:
+        return await guild.create_text_channel(
+            "dados-rei", overwrites=permissoes,
+            reason="Guardar os cadastros de aniversário do Rei")
+    except Exception as e:
+        print(f"Não consegui criar o canal dados-rei: {e}")
+        return None
+
+
+async def _carregar_aniversarios():
+    for guild in bot.guilds:
+        canal = await _canal_dados(guild)
+        if not canal:
+            continue
+        try:
+            async for msg in canal.history(limit=500, oldest_first=True):
+                partes = msg.content.strip().split("|")
+                if len(partes) == 4 and partes[0] == "ANIVERSARIO":
+                    _aniversarios[(guild.id, int(partes[1]))] = (int(partes[2]), int(partes[3]))
+                elif len(partes) == 2 and partes[0] == "REMOVER-ANIVERSARIO":
+                    _aniversarios.pop((guild.id, int(partes[1])), None)
+                elif len(partes) == 3 and partes[0] == "PARABENS":
+                    _parabens_enviados.add((guild.id, int(partes[1]), int(partes[2])))
+        except Exception as e:
+            print(f"Não consegui ler os aniversários de {guild.name}: {e}")
+    print(f"Aniversários cadastrados: {len(_aniversarios)}")
+
+
+async def _guardar_dado(guild, texto):
+    canal = await _canal_dados(guild, criar=True)
+    if canal:
+        await canal.send(texto)
+    return canal
+
+
+@tasks.loop(minutes=1)
+async def _checar_aniversarios():
+    agora = _agora_brasil()
+    hoje = agora.date()
+    for (guild_id, user_id), (dia, mes) in list(_aniversarios.items()):
+        if (dia, mes) != (hoje.day, hoje.month):
+            continue
+        if (guild_id, user_id, hoje.year) in _parabens_enviados:
+            continue
+        guild = bot.get_guild(guild_id)
+        if not guild:
+            continue
+        canal = None
+        for c in guild.text_channels:
+            if _canal_limpo(c.name) == "aniversarios":
+                canal = c
+                break
+        if not canal:
+            continue
+        membro = guild.get_member(user_id)
+        nome = membro.mention if membro else f"<@{user_id}>"
+        embed = discord.Embed(
+            title="🎂 Feliz aniversário! 🎉",
+            description=(f"Hoje é o aniversário de {nome}! 🥳\n\n"
+                         "A equipe do Xadrez New deseja muita saúde, "
+                         "felicidade e muitas vitórias! ♟️🎈"),
+            color=discord.Color.gold(),
+            timestamp=datetime.now(timezone.utc))
+        if membro and membro.display_avatar:
+            embed.set_thumbnail(url=membro.display_avatar.url)
+        embed.set_footer(text="Equipe Xadrez New")
+        try:
+            await canal.send(content=f"🎉 {nome} 🎉", embed=embed)
+            _parabens_enviados.add((guild_id, user_id, hoje.year))
+            await _guardar_dado(guild, f"PARABENS|{user_id}|{hoje.year}")
+            print(f"Parabéns enviados para {user_id} em {guild.name}")
+        except Exception as e:
+            print(f"Não consegui mandar parabéns para {user_id}: {e}")
+
+
+@bot.tree.command(name="cadastrar-aniversario", description="Cadastra o aniversário de uma pessoa (só a equipe do ticket)")
+@app_commands.describe(pessoa="A pessoa do aniversário", dia="Dia do aniversário (1 a 31)", mes="Mês do aniversário (1 a 12)")
+async def cadastrar_aniversario(interaction: discord.Interaction, pessoa: discord.Member, dia: int, mes: int):
+    if not is_ticket_staff(interaction.user):
+        await interaction.response.send_message(
+            "Só a equipe do ticket pode cadastrar aniversário. 🔒", ephemeral=True)
+        return
+    try:
+        date(2024, mes, dia)
+    except ValueError:
+        await interaction.response.send_message(
+            "Essa data não existe. Confira o dia e o mês. 👀", ephemeral=True)
+        return
+    _aniversarios[(interaction.guild.id, pessoa.id)] = (dia, mes)
+    await _guardar_dado(interaction.guild, f"ANIVERSARIO|{pessoa.id}|{dia}|{mes}")
+    await _responder(interaction,
+                     f"🎂 Aniversário de {pessoa.mention} cadastrado: **{dia:02d}/{mes:02d}**. "
+                     "À meia-noite do dia, o Rei manda os parabéns no canal 🎂aniversários!")
+
+
+@bot.tree.command(name="remover-aniversario", description="Remove o aniversário cadastrado de uma pessoa (só a equipe do ticket)")
+@app_commands.describe(pessoa="A pessoa para remover o aniversário")
+async def remover_aniversario(interaction: discord.Interaction, pessoa: discord.Member):
+    if not is_ticket_staff(interaction.user):
+        await interaction.response.send_message(
+            "Só a equipe do ticket pode remover aniversário. 🔒", ephemeral=True)
+        return
+    if _aniversarios.pop((interaction.guild.id, pessoa.id), None) is None:
+        await interaction.response.send_message(
+            f"{pessoa.mention} não tem aniversário cadastrado. 👀", ephemeral=True)
+        return
+    await _guardar_dado(interaction.guild, f"REMOVER-ANIVERSARIO|{pessoa.id}")
+    await _responder(interaction, f"✅ Aniversário de {pessoa.mention} removido.")
+
+
+@bot.tree.command(name="aniversarios", description="Mostra os aniversários cadastrados (só a equipe do ticket)")
+async def listar_aniversarios(interaction: discord.Interaction):
+    if not is_ticket_staff(interaction.user):
+        await interaction.response.send_message(
+            "Só a equipe do ticket pode ver a lista de aniversários. 🔒", ephemeral=True)
+        return
+    itens = [(dia, mes, user_id) for (guild_id, user_id), (dia, mes) in _aniversarios.items()
+             if guild_id == interaction.guild.id]
+    if not itens:
+        await interaction.response.send_message(
+            "Ainda não tem nenhum aniversário cadastrado. 🎂", ephemeral=True)
+        return
+    hoje = _agora_brasil().date()
+    def _ordem(item):
+        dia, mes, _ = item
+        try:
+            proximo = date(hoje.year, mes, dia)
+        except ValueError:
+            proximo = date(hoje.year, mes, 28)
+        if proximo < hoje:
+            try:
+                proximo = date(hoje.year + 1, mes, dia)
+            except ValueError:
+                proximo = date(hoje.year + 1, mes, 28)
+        return proximo
+    linhas = [f"🎂 **{dia:02d}/{mes:02d}** — <@{user_id}>"
+              for dia, mes, user_id in sorted(itens, key=_ordem)]
+    embed = discord.Embed(title="🎂 Aniversários cadastrados",
+                          description="\n".join(linhas[:50]),
+                          color=discord.Color.gold())
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
 
 
 if __name__ == "__main__":
