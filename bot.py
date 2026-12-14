@@ -965,9 +965,12 @@ class VendaModal(discord.ui.Modal):
             label="Quantidade", placeholder="Exemplo: 10", max_length=6)
         self.pra_quem = discord.ui.TextInput(
             label="Pra quem vendeu", placeholder="Nome de quem comprou", max_length=100)
+        self.valor = discord.ui.TextInput(
+            label="Valor total", placeholder="Exemplo: 1500", max_length=20)
         self.add_item(self.quem_vendeu)
         self.add_item(self.pra_quem)
         self.add_item(self.quantidade)
+        self.add_item(self.valor)
 
     async def on_submit(self, interaction: discord.Interaction):
         try:
@@ -983,13 +986,20 @@ class VendaModal(discord.ui.Modal):
             await interaction.response.send_message(
                 "Não achei o canal 📊vendas-relatório no servidor. 👀", ephemeral=True)
             return
+        valor_texto = self.valor.value.strip()
+        try:
+            valor_num = float(valor_texto.replace("R$", "").replace(".", "").replace(",", ".").strip())
+            valor_texto = f"R$ {valor_num:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        except ValueError:
+            pass
         embed = discord.Embed(
             title="📊 Venda registrada",
             description=(
                 f"{self.emoji} **Item:** {self.item}\n"
                 f"👤 **Quem vendeu:** {self.quem_vendeu.value.strip()}\n"
                 f"🛒 **Pra quem vendeu:** {self.pra_quem.value.strip()}\n"
-                f"🔢 **Quantidade:** {quantidade}"),
+                f"🔢 **Quantidade:** {quantidade}\n"
+                f"💰 **Valor total:** {valor_texto}"),
             color=discord.Color.green(),
             timestamp=datetime.now(timezone.utc))
         embed.set_footer(text=f"Registrado por {interaction.user.display_name} • Xadrez New")
@@ -1036,8 +1046,8 @@ async def painel_vendas(interaction: discord.Interaction):
     embed = discord.Embed(
         title="📊 Registrar venda",
         description=("Toque no item vendido para registrar. 💊🦺\n\n"
-                     "Você vai colocar **quem vendeu**, a **quantidade** "
-                     "e **pra quem vendeu**."),
+                     "Você vai colocar **quem vendeu**, **pra quem vendeu**, "
+                     "a **quantidade** e o **valor total**."),
         color=discord.Color.green())
     await canal.send(embed=embed, view=VendasPanelView())
     await _responder(interaction, f"✅ Painel de vendas colocado no canal {canal.mention}!")
