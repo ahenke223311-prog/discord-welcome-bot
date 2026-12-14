@@ -435,9 +435,22 @@ class FecharTicketView(discord.ui.View):
             await interaction.response.send_message(
                 "Só Adm, Líder, Gerente, Gerente de Farme ou Recrutador podem assumir o ticket.", ephemeral=True)
             return
-        await interaction.response.send_message(
-            f"✅ {interaction.user.mention} assumiu este ticket e vai atender você aqui mesmo."
-        )
+        embed = discord.Embed(
+            title="🙋 Ticket assumido",
+            description=(
+                f"✅ {interaction.user.mention} assumiu este ticket "
+                "e vai atender você aqui mesmo.\n\n"
+                f"👤 **Atendendo:** {interaction.user.mention}"),
+            color=discord.Color.green(),
+            timestamp=datetime.now(timezone.utc))
+        if interaction.user.display_avatar:
+            embed.set_thumbnail(url=interaction.user.display_avatar.url)
+        await interaction.response.send_message(embed=embed)
+        try:
+            mensagem = await interaction.original_response()
+            await mensagem.pin(reason="Quem está atendendo o ticket")
+        except Exception as e:
+            print(f"Não consegui fixar a mensagem de quem assumiu: {e}")
 
     @discord.ui.button(label="Fechar ticket", style=discord.ButtonStyle.red,
                        custom_id="fechar_ticket", emoji="🔒")
@@ -1450,7 +1463,7 @@ async def listar_aniversarios(interaction: discord.Interaction):
 # e o botão de entregue (ele edita a mensagem do pedido).
 _BOTOES_QUE_NAO_APAGAM = {
     "encomenda_extase", "encomenda_colete", "encomenda_entregue",
-    "venda_extase", "venda_colete", "cadastrar_aniversario", "ausencia_abrir",
+    "venda_extase", "venda_colete", "cadastrar_aniversario", "ausencia_abrir", "assumir_ticket",
 }
 
 
