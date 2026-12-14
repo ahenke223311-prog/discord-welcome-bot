@@ -21,10 +21,10 @@ WELCOME_MESSAGE = os.getenv(
 )
 SEND_DM = os.getenv("SEND_DM", "true").lower() == "true"
 AUTO_ROLE_NAME = os.getenv("AUTO_ROLE_NAME", "Visitante")
-_PADRAO_STAFF = ["Adm", "Líder", "Elite", "Gerente", "Gerente de Farme", "Recrutador"]
+_PADRAO_STAFF = ["Adm", "Líder", "Gerente", "Gerente de Farme", "Recrutador"]
 _STAFF_ENV = [n.strip() for n in os.getenv("STAFF_ROLE_NAMES", "").split(",") if n.strip()]
 STAFF_ROLE_NAMES = []
-for _nome in _STAFF_ENV + _PADRAO_STAFF:
+for _nome in [n for n in _STAFF_ENV if n.strip().lower() != "elite"] + _PADRAO_STAFF:
     _chave = "".join(c for c in unicodedata.normalize("NFD", _nome) if unicodedata.category(c) != "Mn").strip().lower()
     if _chave not in {"".join(c for c in unicodedata.normalize("NFD", n) if unicodedata.category(c) != "Mn").strip().lower() for n in STAFF_ROLE_NAMES}:
         STAFF_ROLE_NAMES.append(_nome)
@@ -433,7 +433,7 @@ class FecharTicketView(discord.ui.View):
     async def assumir(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not is_ticket_staff(interaction.user):
             await interaction.response.send_message(
-                "Só Adm, Líder, Elite, Gerente, Gerente de Farme ou Recrutador podem assumir o ticket.", ephemeral=True)
+                "Só Adm, Líder, Gerente, Gerente de Farme ou Recrutador podem assumir o ticket.", ephemeral=True)
             return
         await interaction.response.send_message(
             f"✅ {interaction.user.mention} assumiu este ticket e vai atender você aqui mesmo."
@@ -444,7 +444,7 @@ class FecharTicketView(discord.ui.View):
     async def fechar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not is_ticket_staff(interaction.user):
             await interaction.response.send_message(
-                "Só Adm, Líder, Elite, Gerente, Gerente de Farme ou Recrutador podem fechar o ticket.", ephemeral=True)
+                "Só Adm, Líder, Gerente, Gerente de Farme ou Recrutador podem fechar o ticket.", ephemeral=True)
             return
         try:
             await interaction.response.send_message("Fechando este ticket em 5 segundos...")
@@ -485,7 +485,7 @@ class TicketPanelView(discord.ui.View):
         # Só quem abriu e a equipe veem o ticket.
         # O cargo Visitante NÃO ganha acesso, senão todos os Visitantes
         # conseguiriam ver o ticket dos outros.
-        # Só os cargos Adm, Líder, Elite e Gerente podem ver e atender o ticket
+        # Só os cargos da equipe podem ver e atender o ticket
         for role_name in STAFF_ROLE_NAMES:
             staff_role = _achar_cargo(guild, role_name)
             if staff_role:
@@ -515,7 +515,7 @@ class TicketPanelView(discord.ui.View):
         embed_ticket.add_field(name="Status", value="🟢 Aberto", inline=True)
         embed_ticket.add_field(
             name="Equipe",
-            value="Adm • Líder • Elite • Gerente • Gerente de Farme • Recrutador",
+            value="Adm • Líder • Gerente • Gerente de Farme • Recrutador",
             inline=False)
         await ticket.send(embed=embed_ticket, view=FecharTicketView())
         await interaction.followup.send(
@@ -529,7 +529,7 @@ class TicketPanelView(discord.ui.View):
 async def mostrar_fechar_cmd(interaction: discord.Interaction):
     if not is_ticket_staff(interaction.user):
         await interaction.response.send_message(
-            "Só Adm, Líder, Elite, Gerente ou Recrutador podem usar isso.", ephemeral=True)
+            "Só Adm, Líder, Gerente, Gerente de Farme ou Recrutador podem usar isso.", ephemeral=True)
         return
     if (not interaction.channel or not interaction.channel.name.startswith("ticket-")) and not _eh_adm(interaction.user):
         await interaction.response.send_message(
@@ -541,11 +541,11 @@ async def mostrar_fechar_cmd(interaction: discord.Interaction):
     )
 
 
-@bot.tree.command(name="fechar-ticket", description="Fecha este ticket (Adm, Líder, Elite, Gerente ou Recrutador)")
+@bot.tree.command(name="fechar-ticket", description="Fecha este ticket (Adm, Líder, Gerente, Gerente de Farme ou Recrutador)")
 async def fechar_ticket_cmd(interaction: discord.Interaction):
     if not is_ticket_staff(interaction.user):
         await interaction.response.send_message(
-            "Só Adm, Líder, Elite, Gerente ou Recrutador podem fechar o ticket.", ephemeral=True)
+            "Só Adm, Líder, Gerente, Gerente de Farme ou Recrutador podem fechar o ticket.", ephemeral=True)
         return
     if (not interaction.channel or not interaction.channel.name.startswith("ticket-")) and not _eh_adm(interaction.user):
         await interaction.response.send_message(
@@ -566,7 +566,7 @@ async def fechar_ticket_cmd(interaction: discord.Interaction):
 async def painel_ticket(interaction: discord.Interaction):
     if not is_ticket_staff(interaction.user):
         await interaction.response.send_message(
-            "Só Adm, Líder, Elite, Gerente, Gerente de Farme ou Recrutador podem colocar o painel.", ephemeral=True)
+            "Só Adm, Líder, Gerente, Gerente de Farme ou Recrutador podem colocar o painel.", ephemeral=True)
         return
     embed = discord.Embed(
         title="🎫 Abrir ticket",
@@ -718,7 +718,7 @@ class EncomendaEntregarView(discord.ui.View):
 async def painel_encomenda(interaction: discord.Interaction):
     if not is_ticket_staff(interaction.user):
         await interaction.response.send_message(
-            "Só Adm, Líder, Elite, Gerente, Gerente de Farme ou Recrutador podem colocar o painel.",
+            "Só Adm, Líder, Gerente, Gerente de Farme ou Recrutador podem colocar o painel.",
             ephemeral=True)
         return
     if (not interaction.channel or _canal_limpo(interaction.channel.name) != "pedidosencomendasd12") and not _eh_adm(interaction.user):
@@ -944,7 +944,7 @@ async def tirar_cargo_cmd(interaction: discord.Interaction, membro: discord.Memb
 async def aviso(interaction: discord.Interaction, texto: str):
     if not is_ticket_staff(interaction.user):
         await interaction.response.send_message(
-            "Só a equipe do ticket (Adm, Líder, Elite, Gerente, Gerente de Farme e Recrutador) pode mandar aviso. 🔒",
+            "Só a equipe do ticket (Adm, Líder, Gerente, Gerente de Farme e Recrutador) pode mandar aviso. 🔒",
             ephemeral=True)
         return
     texto = (texto or "").strip()
