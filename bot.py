@@ -1,4 +1,5 @@
 import asyncio
+import re
 from datetime import datetime, timezone, timedelta, date
 import unicodedata
 import os
@@ -226,6 +227,7 @@ async def on_ready():
         bot.add_view(FecharTicketView())
         bot.add_view(EncomendaPanelView())
         bot.add_view(EncomendaEntregarView())
+        bot.add_view(AniversarioPanelView())
         synced = await bot.tree.sync()
         print(f"Comandos de barra sincronizados: {len(synced)}")
     except Exception as e:
@@ -928,9 +930,10 @@ async def aviso(interaction: discord.Interaction, texto: str):
 
 
 # ---------- Aniversários ----------
-# Os cadastros ficam guardados num canal privado chamado dados-rei,
-# para não se perderem quando o Rei atualiza.
-_aniversarios = {}          # (guild_id, user_id) -> (dia, mes)
+# Todo mundo cadastra o próprio aniversário pelo botão no canal
+# 🎂aniversários. Os cadastros ficam nas mensagens desse canal,
+# sem o Rei criar nenhum canal ou aba para isso.
+_aniversarios = {}          # (guild_id, user_id) -> (dia, mes, ano)
 _parabens_enviados = set()  # (guild_id, user_id, ano)
 
 
@@ -938,62 +941,127 @@ def _agora_brasil():
     return datetime.now(timezone.utc) - timedelta(hours=3)
 
 
-async def _canal_dados(guild, criar=False):
+def _canal_aniversarios(guild):
     for canal in guild.text_channels:
-        if _canal_limpo(canal.name) == "dadosrei":
+        if _canal_limpo(canal.name) == "aniversarios":
             return canal
-    if not criar:
-        return None
-    permissoes = {
-        guild.default_role: discord.PermissionOverwrite(view_channel=False),
-        guild.me: discord.PermissionOverwrite(view_channel=True, send_messages=True,
-                                              read_message_history=True),
-    }
-    for nome in STAFF_ROLE_NAMES:
-        cargo = _achar_cargo(guild, nome)
-        if cargo:
-            permissoes[cargo] = discord.PermissionOverwrite(
-                view_channel=True, send_messages=False, read_message_history=True)
-    try:
-        return await guild.create_text_channel(
-            "dados-rei", overwrites=permissoes,
-            reason="Guardar os cadastros de aniversário do Rei")
-    except Exception as e:
-        print(f"Não consegui criar o canal dados-rei: {e}")
-        return None
+    return None
+
+
+def _embed_cadastro(membro, dia, mes, ano):
+    embed = discord.Embed(
+        title="🎉🎂 Aniversário cadastrado! 🎂🎉",
+        description=(
+            "🎈🎊🎈🎊🎈🎊🎈🎊🎈\n\n"
+            f"🥳 {membro.mention} cadastrou o aniversário!\n\n"
+            f"📅 **Data:** {dia:02d}/{mes:02d}/{ano}\n\n"
+            "🎁 À meia-noite do dia, tem parabéns aqui! 🎉"),
+        color=discord.Color.from_rgb(255, 105, 180),
+        timestamp=datetime.now(timezone.utc))
+    if membro.display_avatar:
+        embed.set_thumbnail(url=membro.display_avatar.url)
+    embed.set_footer(text=f"🎂 {dia:02d}/{mes:02d}/{ano} • Xadrez New")
+    return embed
 
 
 async def _carregar_aniversarios():
     for guild in bot.guilds:
-        canal = await _canal_dados(guild)
-        if not canal:
-            continue
-        try:
-            async for msg in canal.history(limit=500, oldest_first=True):
-                partes = msg.content.strip().split("|")
-                if len(partes) == 4 and partes[0] == "ANIVERSARIO":
-                    _aniversarios[(guild.id, int(partes[1]))] = (int(partes[2]), int(partes[3]))
-                elif len(partes) == 2 and partes[0] == "REMOVER-ANIVERSARIO":
-                    _aniversarios.pop((guild.id, int(partes[1])), None)
-                elif len(partes) == 3 and partes[0] == "PARABENS":
-                    _parabens_enviados.add((guild.id, int(partes[1]), int(partes[2])))
-        except Exception as e:
-            print(f"Não consegui ler os aniversários de {guild.name}: {e}")
+        canal = _canal_aniversarios(guild)
+        if canal:
+            try:
+                async for msg in canal.history(limit=500, oldest_first=True):
+                    for embed in msg.embeds:
+                        texto = embed.description or ""
+                        mencao = re.search(r"<@(\d+)>", texto)
+                        if not mencao:
+                            continue
+                        user_id = int(mencao.group(1))
+                        if embed.title and "Aniversário cadastrado" in embed.title:
+                            data = re.search(r"(\d{2})/(\d{2})/(\d{4})", texto)
+                            if data:
+                                _aniversarios[(guild.id, user_id)] = (
+                                    int(data.group(1)), int(data.group(2)), int(data.group(3)))
+                        elif embed.title and "FELIZ ANIVERSÁRIO" in embed.title and embed.timestamp:
+                            _parabens_enviados.add((guild.id, user_id, embed.timestamp.year))
+            except Exception as e:
+                print(f"Não consegui ler os aniversários de {guild.name}: {e}")
+        # Apaga o canal dados-rei antigo, porque o Rei não deve
+        # criar nenhum canal ou aba para aniversários.
+        for canal_dados in list(guild.text_channels):
+            if _canal_limpo(canal_dados.name) != "dadosrei":
+                continue
+            try:
+                await canal_dados.delete(reason="O Rei não cria canal para aniversários")
+                print(f"Canal dados-rei apagado em {guild.name}")
+            except Exception as e:
+                print(f"Não consegui apagar o dados-rei de {guild.name}: {e}")
     print(f"Aniversários cadastrados: {len(_aniversarios)}")
 
 
-async def _guardar_dado(guild, texto):
-    canal = await _canal_dados(guild, criar=True)
-    if canal:
-        await canal.send(texto)
-    return canal
+class AniversarioModal(discord.ui.Modal, title="🎂 Meu aniversário"):
+    dia = discord.ui.TextInput(label="Dia", placeholder="Exemplo: 25", max_length=2)
+    mes = discord.ui.TextInput(label="Mês", placeholder="Exemplo: 12", max_length=2)
+    ano = discord.ui.TextInput(label="Ano", placeholder="Exemplo: 2000", max_length=4)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            dia, mes, ano = int(self.dia.value), int(self.mes.value), int(self.ano.value)
+            date(ano, mes, dia)
+            if ano < 1900 or ano > _agora_brasil().year:
+                raise ValueError
+        except ValueError:
+            await interaction.response.send_message(
+                "Essa data não existe. Confira o dia, o mês e o ano. 👀", ephemeral=True)
+            return
+        canal = _canal_aniversarios(interaction.guild)
+        if not canal:
+            await interaction.response.send_message(
+                "Não achei o canal 🎂aniversários no servidor. 👀", ephemeral=True)
+            return
+        _aniversarios[(interaction.guild.id, interaction.user.id)] = (dia, mes, ano)
+        await canal.send(embed=_embed_cadastro(interaction.user, dia, mes, ano))
+        await interaction.response.send_message(
+            f"🎂✨ Prontinho! Seu aniversário foi cadastrado: **{dia:02d}/{mes:02d}/{ano}** 🎉\n"
+            "À meia-noite do dia, o Rei manda os parabéns aqui! 🥳🎈", ephemeral=True)
+
+
+class AniversarioPanelView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="Cadastrar meu aniversário", emoji="🎂",
+                       style=discord.ButtonStyle.primary, custom_id="cadastrar_aniversario")
+    async def cadastrar(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_modal(AniversarioModal())
+
+
+@bot.tree.command(name="painel-aniversario", description="Coloca o painel de cadastro de aniversário no canal 🎂aniversários (só a equipe)")
+async def painel_aniversario(interaction: discord.Interaction):
+    if not is_ticket_staff(interaction.user):
+        await interaction.response.send_message(
+            "Só a equipe do ticket pode colocar o painel de aniversário. 🔒", ephemeral=True)
+        return
+    canal = _canal_aniversarios(interaction.guild)
+    if not canal:
+        await interaction.response.send_message(
+            "Não achei o canal 🎂aniversários no servidor. Crie um canal com esse nome e tente de novo. 👀",
+            ephemeral=True)
+        return
+    embed = discord.Embed(
+        title="🎂 Cadastre seu aniversário! 🎉",
+        description=("🎈🎊🎈🎊🎈🎊🎈🎊🎈\n\n"
+                     "Toque no botão abaixo e coloque seu **dia, mês e ano**. 🥳\n\n"
+                     "À meia-noite do seu dia, o Rei manda os parabéns aqui! 🎁🎂"),
+        color=discord.Color.from_rgb(255, 105, 180))
+    await canal.send(embed=embed, view=AniversarioPanelView())
+    await _responder(interaction, f"✅ Painel de aniversário colocado no canal {canal.mention}!")
 
 
 @tasks.loop(minutes=1)
 async def _checar_aniversarios():
     agora = _agora_brasil()
     hoje = agora.date()
-    for (guild_id, user_id), (dia, mes) in list(_aniversarios.items()):
+    for (guild_id, user_id), (dia, mes, ano) in list(_aniversarios.items()):
         if (dia, mes) != (hoje.day, hoje.month):
             continue
         if (guild_id, user_id, hoje.year) in _parabens_enviados:
@@ -1001,11 +1069,7 @@ async def _checar_aniversarios():
         guild = bot.get_guild(guild_id)
         if not guild:
             continue
-        canal = None
-        for c in guild.text_channels:
-            if _canal_limpo(c.name) == "aniversarios":
-                canal = c
-                break
+        canal = _canal_aniversarios(guild)
         if not canal:
             continue
         membro = guild.get_member(user_id)
@@ -1030,30 +1094,9 @@ async def _checar_aniversarios():
         try:
             await canal.send(content=f"🎉 {nome} 🎉", embed=embed)
             _parabens_enviados.add((guild_id, user_id, hoje.year))
-            await _guardar_dado(guild, f"PARABENS|{user_id}|{hoje.year}")
             print(f"Parabéns enviados para {user_id} em {guild.name}")
         except Exception as e:
             print(f"Não consegui mandar parabéns para {user_id}: {e}")
-
-
-@bot.tree.command(name="cadastrar-aniversario", description="Cadastra o aniversário de uma pessoa (só a equipe do ticket)")
-@app_commands.describe(pessoa="A pessoa do aniversário", dia="Dia do aniversário (1 a 31)", mes="Mês do aniversário (1 a 12)")
-async def cadastrar_aniversario(interaction: discord.Interaction, pessoa: discord.Member, dia: int, mes: int):
-    if not is_ticket_staff(interaction.user):
-        await interaction.response.send_message(
-            "Só a equipe do ticket pode cadastrar aniversário. 🔒", ephemeral=True)
-        return
-    try:
-        date(2024, mes, dia)
-    except ValueError:
-        await interaction.response.send_message(
-            "Essa data não existe. Confira o dia e o mês. 👀", ephemeral=True)
-        return
-    _aniversarios[(interaction.guild.id, pessoa.id)] = (dia, mes)
-    await _guardar_dado(interaction.guild, f"ANIVERSARIO|{pessoa.id}|{dia}|{mes}")
-    await _responder(interaction,
-                     f"🎂✨ Aniversário de {pessoa.mention} cadastrado: **{dia:02d}/{mes:02d}** 🎉\n"
-                     "À meia-noite do dia, o Rei manda os parabéns no canal 🎂aniversários! 🥳🎈")
 
 
 @bot.tree.command(name="remover-aniversario", description="Remove o aniversário cadastrado de uma pessoa (só a equipe do ticket)")
@@ -1067,7 +1110,15 @@ async def remover_aniversario(interaction: discord.Interaction, pessoa: discord.
         await interaction.response.send_message(
             f"{pessoa.mention} não tem aniversário cadastrado. 👀", ephemeral=True)
         return
-    await _guardar_dado(interaction.guild, f"REMOVER-ANIVERSARIO|{pessoa.id}")
+    canal = _canal_aniversarios(interaction.guild)
+    if canal:
+        try:
+            async for msg in canal.history(limit=500):
+                if any(e.title and "Aniversário cadastrado" in e.title
+                       and f"<@{pessoa.id}>" in (e.description or "") for e in msg.embeds):
+                    await msg.delete()
+        except Exception as e:
+            print(f"Não consegui apagar o cadastro de {pessoa.id}: {e}")
     await _responder(interaction, f"✅ Aniversário de {pessoa.mention} removido.")
 
 
@@ -1077,7 +1128,7 @@ async def listar_aniversarios(interaction: discord.Interaction):
         await interaction.response.send_message(
             "Só a equipe do ticket pode ver a lista de aniversários. 🔒", ephemeral=True)
         return
-    itens = [(dia, mes, user_id) for (guild_id, user_id), (dia, mes) in _aniversarios.items()
+    itens = [(dia, mes, ano, user_id) for (guild_id, user_id), (dia, mes, ano) in _aniversarios.items()
              if guild_id == interaction.guild.id]
     if not itens:
         await interaction.response.send_message(
@@ -1085,7 +1136,7 @@ async def listar_aniversarios(interaction: discord.Interaction):
         return
     hoje = _agora_brasil().date()
     def _ordem(item):
-        dia, mes, _ = item
+        dia, mes, ano, _ = item
         try:
             proximo = date(hoje.year, mes, dia)
         except ValueError:
@@ -1096,13 +1147,12 @@ async def listar_aniversarios(interaction: discord.Interaction):
             except ValueError:
                 proximo = date(hoje.year + 1, mes, 28)
         return proximo
-    linhas = [f"🎂 **{dia:02d}/{mes:02d}** — <@{user_id}>"
-              for dia, mes, user_id in sorted(itens, key=_ordem)]
+    linhas = [f"🎂 **{dia:02d}/{mes:02d}/{ano}** — <@{user_id}>"
+              for dia, mes, ano, user_id in sorted(itens, key=_ordem)]
     embed = discord.Embed(title="🎂 Aniversários cadastrados",
                           description="\n".join(linhas[:50]),
-                          color=discord.Color.gold())
+                          color=discord.Color.from_rgb(255, 105, 180))
     await interaction.response.send_message(embed=embed, ephemeral=True)
-
 
 
 if __name__ == "__main__":
