@@ -752,6 +752,34 @@ async def _cargos_da_pessoa(interaction: discord.Interaction, current: str):
     ][:25]
 
 
+
+async def _parabenizar_promocao(guild, membro, cargo):
+    """Manda a mensagem de parabéns pela promoção no canal ⬆️upamento."""
+    canal = None
+    for c in guild.text_channels:
+        if _canal_limpo(c.name) == "upamento":
+            canal = c
+            break
+    if not canal:
+        return
+    embed = discord.Embed(
+        title="🎉⬆️ PROMOÇÃO! ⬆️🎉",
+        description=(
+            "🏆🎊🏆🎊🏆🎊🏆🎊🏆\n\n"
+            f"🥳 Parabéns, {membro.mention}! 🥳\n\n"
+            f"⭐ Você subiu de cargo e agora é {cargo.mention}! ⭐\n\n"
+            "🚀 Continue assim, rumo ao topo! 👑\n\n"
+            "🎉🏆⭐⬆️👑⬆️⭐🏆🎉"),
+        color=discord.Color.gold(),
+        timestamp=datetime.now(timezone.utc))
+    if membro.display_avatar:
+        embed.set_thumbnail(url=membro.display_avatar.url)
+    embed.set_footer(text="Equipe Xadrez New")
+    try:
+        await canal.send(content=f"🎉 {membro.mention} 🎉", embed=embed)
+    except Exception as e:
+        print(f"Não consegui mandar os parabéns da promoção: {e}")
+
 @bot.tree.command(name="dar-cargo", description="Dá um cargo para alguém (só Adm, Líder e Gerente)")
 @app_commands.describe(membro="Para quem você quer dar o cargo", cargo="Qual cargo você quer dar")
 @app_commands.autocomplete(cargo=_cargos_da_pessoa)
@@ -784,6 +812,7 @@ async def dar_cargo_cmd(interaction: discord.Interaction, membro: discord.Member
             "Não consegui dar esse cargo. O cargo do Rei precisa estar acima desse cargo na lista de cargos do servidor.",
             ephemeral=True)
         return
+    await _parabenizar_promocao(interaction.guild, membro, cargo)
     await _responder(interaction,
         f"✅ {membro.mention} subiu para o cargo {cargo.mention}! Parabéns! 🎉")
 
@@ -846,6 +875,7 @@ async def upar_cmd(interaction: discord.Interaction, membro: discord.Member):
             "Não consegui subir essa pessoa. O cargo do Rei precisa estar acima desse cargo na lista de cargos do servidor.",
             ephemeral=True)
         return
+    await _parabenizar_promocao(interaction.guild, membro, proximo_cargo)
     await _responder(interaction,
         f"⬆️ {membro.mention} subiu de cargo! Agora é {proximo_cargo.mention}! 🎉")
 
