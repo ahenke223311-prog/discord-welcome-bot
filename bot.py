@@ -1011,11 +1011,18 @@ async def _checar_aniversarios():
         membro = guild.get_member(user_id)
         nome = membro.mention if membro else f"<@{user_id}>"
         embed = discord.Embed(
-            title="🎂 Feliz aniversário! 🎉",
-            description=(f"Hoje é o aniversário de {nome}! 🥳\n\n"
-                         "A equipe do Xadrez New deseja muita saúde, "
-                         "felicidade e muitas vitórias! ♟️🎈"),
-            color=discord.Color.gold(),
+            title="🎉🎂 FELIZ ANIVERSÁRIO! 🎂🎉",
+            description=(
+                "🎈🎊🎈🎊🎈🎊🎈🎊🎈\n\n"
+                f"🥳 Hoje é o dia de {nome}! 🥳\n\n"
+                "🎁 Que o seu dia seja cheio de alegria,\n"
+                "🍰 bolo, presentes e muita festa! 🎁\n\n"
+                "💛 A equipe do **Xadrez New** deseja\n"
+                "muita saúde, felicidade e sucesso! ✨\n\n"
+                "♟️ Que venham muitas vitórias\n"
+                "dentro e fora do tabuleiro! 🏆\n\n"
+                "🎂🍰🧁🎈🎉🎊🎁🥳"),
+            color=discord.Color.from_rgb(255, 105, 180),
             timestamp=datetime.now(timezone.utc))
         if membro and membro.display_avatar:
             embed.set_thumbnail(url=membro.display_avatar.url)
@@ -1045,8 +1052,8 @@ async def cadastrar_aniversario(interaction: discord.Interaction, pessoa: discor
     _aniversarios[(interaction.guild.id, pessoa.id)] = (dia, mes)
     await _guardar_dado(interaction.guild, f"ANIVERSARIO|{pessoa.id}|{dia}|{mes}")
     await _responder(interaction,
-                     f"🎂 Aniversário de {pessoa.mention} cadastrado: **{dia:02d}/{mes:02d}**. "
-                     "À meia-noite do dia, o Rei manda os parabéns no canal 🎂aniversários!")
+                     f"🎂✨ Aniversário de {pessoa.mention} cadastrado: **{dia:02d}/{mes:02d}** 🎉\n"
+                     "À meia-noite do dia, o Rei manda os parabéns no canal 🎂aniversários! 🥳🎈")
 
 
 @bot.tree.command(name="remover-aniversario", description="Remove o aniversário cadastrado de uma pessoa (só a equipe do ticket)")
