@@ -245,6 +245,7 @@ async def on_ready():
         bot.add_view(AniversarioPanelView())
         bot.add_view(VendasPanelView())
         bot.add_view(AusenciaPanelView())
+        bot.add_view(DinheiroSujoPanelView())
         synced = await bot.tree.sync()
         print(f"Comandos de barra sincronizados: {len(synced)}")
     except Exception as e:
@@ -1229,6 +1230,89 @@ async def painel_vendas(interaction: discord.Interaction):
     await canal.send(embed=embed, view=VendasPanelView())
     await _responder(interaction, f"✅ Painel de vendas colocado no canal {canal.mention}!")
 
+# ---------- Dinheiro sujo / itens colocados ----------
+def _canal_itens_colocados(guild):
+    for canal in guild.text_channels:
+        if _canal_limpo(canal.name) == "itenscolocados":
+            return canal
+    return None
+
+
+class DinheiroSujoModal(discord.ui.Modal, title="💵 Dinheiro sujo depositado"):
+    quantidade = discord.ui.TextInput(
+        label="Quantidade depositada no baú",
+        placeholder="Ex.: 50000", max_length=20)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        texto = self.quantidade.value.strip()
+        try:
+            numero = int(texto.replace(".", "").replace(",", "").replace(" ", ""))
+            if numero <= 0:
+                raise ValueError
+            quantidade_texto = f"{numero:,}".replace(",", ".")
+        except ValueError:
+            await interaction.response.send_message(
+                "A quantidade precisa ser um número maior que zero. 👀", ephemeral=True)
+            return
+        canal = _canal_itens_colocados(interaction.guild)
+        if not canal:
+            await interaction.response.send_message(
+                "Não achei o canal 📥itens-colocados no servidor. 👀", ephemeral=True)
+            return
+        embed = discord.Embed(
+            title="💵 Dinheiro sujo depositado",
+            description=(
+                f"👤 **Quem depositou:** {interaction.user.mention}\n"
+                f"🔢 **Quantidade:** {quantidade_texto}"),
+            color=discord.Color.green(),
+            timestamp=datetime.now(timezone.utc))
+        if interaction.user.display_avatar:
+            embed.set_thumbnail(url=interaction.user.display_avatar.url)
+        embed.set_footer(text="Xadrez New")
+        await canal.send(embed=embed)
+        await interaction.response.send_message(
+            f"✅ Dinheiro sujo registrado no canal {canal.mention}! 💵", ephemeral=True)
+
+
+class DinheiroSujoPanelView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="Dinheiro sujo", emoji="💵",
+                       style=discord.ButtonStyle.primary, custom_id="dinheiro_sujo_abrir")
+    async def abrir(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not _pode_registrar_venda(interaction.user):
+            await interaction.response.send_message(
+                "Você não tem permissão para registrar dinheiro sujo. 🔒", ephemeral=True)
+            return
+        await interaction.response.send_modal(DinheiroSujoModal())
+
+
+@bot.tree.command(name="painel-dinheiro-sujo", description="Coloca e fixa o painel de dinheiro sujo no canal 📥itens-colocados (só a equipe)")
+async def painel_dinheiro_sujo(interaction: discord.Interaction):
+    if not is_ticket_staff(interaction.user):
+        await interaction.response.send_message(
+            "Só a equipe do ticket pode colocar o painel de dinheiro sujo. 🔒", ephemeral=True)
+        return
+    canal = _canal_itens_colocados(interaction.guild)
+    if not canal:
+        await interaction.response.send_message(
+            "Não achei o canal 📥itens-colocados no servidor. Crie um canal com esse nome e tente de novo. 👀",
+            ephemeral=True)
+        return
+    embed = discord.Embed(
+        title="💵 Dinheiro sujo",
+        description=("Clique no botão abaixo e coloque a quantidade "
+                     "que você depositou no baú. 💵"),
+        color=discord.Color.gold())
+    mensagem = await canal.send(embed=embed, view=DinheiroSujoPanelView())
+    try:
+        await mensagem.pin(reason="Painel de dinheiro sujo")
+    except Exception as e:
+        print(f"Não consegui fixar o painel de dinheiro sujo: {e}")
+    await _responder(interaction, f"✅ Painel de dinheiro sujo colocado e fixado no canal {canal.mention}!")
+
+
 # ---------- Aniversários ----------
 # Todo mundo cadastra o próprio aniversário pelo botão no canal
 # 🎂aniversários. Os cadastros ficam nas mensagens desse canal,
@@ -1463,7 +1547,7 @@ async def listar_aniversarios(interaction: discord.Interaction):
 # e o botão de entregue (ele edita a mensagem do pedido).
 _BOTOES_QUE_NAO_APAGAM = {
     "encomenda_extase", "encomenda_colete", "encomenda_entregue",
-    "venda_extase", "venda_colete", "cadastrar_aniversario", "ausencia_abrir", "assumir_ticket",
+    "venda_extase", "venda_colete", "cadastrar_aniversario", "ausencia_abrir", "assumir_ticket", "dinheiro_sujo_abrir",
 }
 
 
