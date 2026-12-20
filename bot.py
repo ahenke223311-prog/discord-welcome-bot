@@ -219,10 +219,53 @@ async def _esconder_familia_real_da_d12():
                 print(f"Não consegui esconder #{canal.name} da Parceria D12: {e}")
 
 
+async def _arrumar_itens_colocados():
+    """No 📥itens-colocados, só ADM e Líder fazem as coisas.
+    Os outros cargos só veem o canal e o histórico de mensagens.
+    O Rei continua podendo postar o painel e os registros."""
+    for guild in bot.guilds:
+        for canal in guild.text_channels:
+            if _canal_limpo(canal.name) != "itenscolocados":
+                continue
+            try:
+                await canal.set_permissions(
+                    guild.default_role, view_channel=True,
+                    read_message_history=True, send_messages=False,
+                    add_reactions=False, create_public_threads=False,
+                    create_private_threads=False, send_messages_in_threads=False,
+                    reason="Itens colocados: só ADM e Líder fazem, os outros só veem")
+                for cargo in guild.roles:
+                    if cargo.is_default():
+                        continue
+                    nome = _nome_limpo(cargo.name)
+                    if nome in ("adm", "lider"):
+                        await canal.set_permissions(
+                            cargo, view_channel=True, read_message_history=True,
+                            send_messages=True, add_reactions=True,
+                            reason="Itens colocados: ADM e Líder podem fazer")
+                    else:
+                        await canal.set_permissions(
+                            cargo, view_channel=True, read_message_history=True,
+                            send_messages=False, add_reactions=False,
+                            create_public_threads=False,
+                            create_private_threads=False,
+                            send_messages_in_threads=False,
+                            reason="Itens colocados: só ver o canal e o histórico")
+                if guild.me:
+                    await canal.set_permissions(
+                        guild.me, view_channel=True, read_message_history=True,
+                        send_messages=True, embed_links=True, pin_messages=True,
+                        reason="Rei posta o painel e os registros")
+                print(f"Canal #{canal.name} arrumado: só ADM e Líder fazem")
+            except Exception as e:
+                print(f"Não consegui arrumar #{canal.name}: {e}")
+
+
 @bot.event
 async def on_guild_channel_create(canal):
     """Canal novo da Família Real já nasce escondido da Parceria D12."""
     await _esconder_familia_real_da_d12()
+    await _arrumar_itens_colocados()
 
 
 @bot.event
@@ -233,6 +276,7 @@ async def on_ready():
         await _garantir_cargos_equipe()
         await _arrumar_tickets_antigos()
         await _esconder_familia_real_da_d12()
+        await _arrumar_itens_colocados()
         await _carregar_aniversarios()
         if not _checar_aniversarios.is_running():
             _checar_aniversarios.start()
