@@ -1675,6 +1675,36 @@ async def _limpar_vendas_segunda():
         for canal in guild.text_channels:
             if _canal_limpo(canal.name) == "vendasrelatorio":
                 try:
+                    # Ranking da semana antes de limpar: quem vendeu mais quantidade
+                    totais = {}
+                    async for m in canal.history(limit=500):
+                        for embed in m.embeds:
+                            if not embed.title or "Venda registrada" not in embed.title:
+                                continue
+                            desc = embed.description or ""
+                            quem = re.search(r"Quem vendeu:\*\*\s*(.+)", desc)
+                            qtd = re.search(r"Quantidade:\*\*\s*([\d\.]+)", desc)
+                            if quem and qtd:
+                                nome = quem.group(1).strip()
+                                totais[nome] = totais.get(nome, 0) + int(qtd.group(1).replace(".", ""))
+                    if totais:
+                        ordenado = sorted(totais.items(), key=lambda x: -x[1])[:5]
+                        medalhas = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣"]
+                        linhas_rank = "\n".join(
+                            f"{medalhas[i]} **{nome}** — {qtd} vendidos"
+                            for i, (nome, qtd) in enumerate(ordenado))
+                        embed_rank = discord.Embed(
+                            title="🏆 Ranking da semana 🏆",
+                            description=("⭐ Quem mais se destacou vendendo:\n\n"
+                                         + linhas_rank
+                                         + "\n\nParabéns a todos! 💛♟️"),
+                            color=discord.Color.gold())
+                        embed_rank.set_footer(text="Equipe Xadrez New")
+                        msg_rank = await canal.send(embed=embed_rank)
+                        try:
+                            await msg_rank.pin()
+                        except Exception:
+                            pass
                     n = await _limpar_canal_mantendo_paineis(canal)
                     print(f"Limpeza de segunda no #{canal.name}: {n} mensagens apagadas, painel mantido")
                 except Exception as e:
