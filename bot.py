@@ -1,4 +1,5 @@
 import asyncio
+import io
 import re
 from datetime import datetime, timezone, timedelta, date
 import unicodedata
@@ -469,6 +470,63 @@ class TicketOptionsView(discord.ui.View):
             )
 
 
+async def _mandar_conversa_do_ticket(canal, quem_fechou):
+    """Ao fechar, manda a conversa do ticket em arquivo para quem abriu."""
+    try:
+        mensagens = [m async for m in canal.history(limit=500, oldest_first=True)]
+    except Exception as e:
+        print(f"Não consegui ler a conversa do ticket: {e}")
+        return
+    # Quem abriu: procura no quadro do ticket; se não achar, pelo nome do canal
+    quem_abriu = None
+    for m in mensagens:
+        for embed in m.embeds:
+            for campo in embed.fields:
+                if "criado" in _normalizar(campo.name) or "quem abriu" in _normalizar(campo.name):
+                    ids = re.findall(r"<@!?(\d+)>", campo.value or "")
+                    if ids and canal.guild:
+                        quem_abriu = canal.guild.get_member(int(ids[0]))
+            if quem_abriu:
+                break
+        if quem_abriu:
+            break
+    if quem_abriu is None and canal.guild:
+        sufixo = canal.name
+        for prefixo in ("ticket-", "ausencia-"):
+            if sufixo.startswith(prefixo):
+                sufixo = sufixo[len(prefixo):]
+        for membro in canal.guild.members:
+            if membro.name.lower().replace(" ", "-") == sufixo:
+                quem_abriu = membro
+                break
+    if quem_abriu is None or quem_abriu.bot:
+        print(f"Não achei quem abriu o ticket #{canal.name} para mandar a conversa")
+        return
+    linhas = [f"Conversa do ticket #{canal.name} — Xadrez New", ""]
+    for m in mensagens:
+        hora = m.created_at.astimezone(timezone(timedelta(hours=-3))).strftime("%d/%m/%Y %H:%M")
+        texto = m.content or ""
+        for embed in m.embeds:
+            partes = [embed.title or "", embed.description or ""]
+            partes += [f"{c.name}: {c.value}" for c in embed.fields]
+            texto = (texto + "\n" + "\n".join(p for p in partes if p)).strip()
+        anexos = " ".join(a.url for a in m.attachments)
+        if anexos:
+            texto = (texto + "\n" + anexos).strip()
+        if texto:
+            linhas.append(f"[{hora}] {m.author.display_name}: {texto}")
+    arquivo = discord.File(io.BytesIO("\n".join(linhas).encode("utf-8")),
+                           filename=f"conversa-{canal.name}.txt")
+    try:
+        await quem_abriu.send(
+            "🎫 Seu ticket no Xadrez New foi fechado. "
+            "Aqui está a conversa dele em arquivo, pra você guardar. 💛",
+            file=arquivo)
+        print(f"Conversa do ticket #{canal.name} enviada para {quem_abriu}")
+    except Exception as e:
+        print(f"Não consegui mandar a conversa do ticket para {quem_abriu}: {e}")
+
+
 class SoFecharTicketView(discord.ui.View):
     """Depois que alguém assume, fica só o botão Fechar ticket."""
     def __init__(self):
@@ -485,6 +543,7 @@ class SoFecharTicketView(discord.ui.View):
             await interaction.response.send_message("Fechando este ticket em 5 segundos...")
         except Exception:
             pass
+        await _mandar_conversa_do_ticket(interaction.channel, interaction.user)
         await asyncio.sleep(5)
         try:
             await interaction.channel.delete(reason="Ticket fechado por moderador")
@@ -536,6 +595,7 @@ class FecharTicketView(discord.ui.View):
             await interaction.response.send_message("Fechando este ticket em 5 segundos...")
         except Exception:
             pass
+        await _mandar_conversa_do_ticket(interaction.channel, interaction.user)
         await asyncio.sleep(5)
         try:
             await interaction.channel.delete(reason="Ticket fechado por moderador")
@@ -641,6 +701,7 @@ async def fechar_ticket_cmd(interaction: discord.Interaction):
         await interaction.response.send_message("Fechando este ticket em 5 segundos...")
     except Exception:
         pass
+    await _mandar_conversa_do_ticket(interaction.channel, interaction.user)
     await asyncio.sleep(5)
     try:
         await interaction.channel.delete(reason="Ticket fechado por moderador")
