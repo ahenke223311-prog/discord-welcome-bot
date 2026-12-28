@@ -1592,6 +1592,9 @@ async def listar_aniversarios(interaction: discord.Interaction):
 _BOTOES_QUE_NAO_APAGAM = {
     "encomenda_extase", "encomenda_colete", "encomenda_entregue",
     "venda_extase", "venda_colete", "cadastrar_aniversario", "ausencia_abrir", "assumir_ticket", "dinheiro_sujo_abrir",
+    # Botões que ficam num painel ou dentro do ticket: apagar a
+    # "resposta original" apagaria o próprio painel/mensagem do botão.
+    "abrir_ticket", "fechar_ticket", "pedir_set_btn", "pedir_ajuda_btn", "ticket_opcao",
 }
 
 
