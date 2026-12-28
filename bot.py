@@ -1700,11 +1700,15 @@ async def _limpar_vendas_segunda():
                                          + "\n\nParabéns a todos! 💛♟️"),
                             color=discord.Color.gold())
                         embed_rank.set_footer(text="Equipe Xadrez New")
-                        msg_rank = await canal.send(embed=embed_rank)
-                        try:
-                            await msg_rank.pin()
-                        except Exception:
-                            pass
+                        canal_rank = None
+                        for c in guild.text_channels:
+                            if _canal_limpo(c.name) == "rankdevendas":
+                                canal_rank = c
+                                break
+                        if canal_rank:
+                            await canal_rank.send(embed=embed_rank)
+                        else:
+                            print("Canal rank-de-vendas não encontrado para o ranking")
                     n = await _limpar_canal_mantendo_paineis(canal)
                     print(f"Limpeza de segunda no #{canal.name}: {n} mensagens apagadas, painel mantido")
                 except Exception as e:
