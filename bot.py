@@ -152,7 +152,7 @@ async def _arrumar_tickets_antigos():
             if cargo:
                 cargos_equipe.add(cargo.id)
         for canal in guild.text_channels:
-            if not (canal.name.startswith("ticket-") or canal.name.startswith("ausencia-")):
+            if not ("ticket-" in canal.name or canal.name.startswith("ausencia-")):
                 continue
             try:
                 overwrites = dict(canal.overwrites)
@@ -346,7 +346,7 @@ async def on_message(message: discord.Message):
     if message.author.bot:
         return
     # Dentro de um ticket, SET ou AJUDA escritos no chat também valem
-    if message.channel and message.channel.name.startswith("ticket-"):
+    if message.channel and "ticket-" in message.channel.name:
         texto = message.content.strip().lower()
         if texto in ("set", "pedir set", "pedir-set", "pedir um set"):
             await message.channel.send(
@@ -400,8 +400,8 @@ class TicketButtonsView(discord.ui.View):
             return
         # Se o botão foi clicado fora do ticket, avisa lá dentro do ticket
         canal = interaction.channel
-        if canal is None or not canal.name.startswith("ticket-"):
-            nome = f"ticket-{interaction.user.name.lower().replace(' ', '-')}"[:90]
+        if canal is None or not "ticket-" in canal.name:
+            nome = f"🎫ticket-{interaction.user.name.lower().replace(' ', '-')}"[:90]
             canal_ticket = discord.utils.get(interaction.guild.text_channels, name=nome)
             if canal_ticket:
                 await canal_ticket.send(texto)
@@ -430,7 +430,7 @@ class TicketButtonsView(discord.ui.View):
 
 @bot.tree.command(name="pedir-set", description="Pede um set dentro do ticket (só quem abriu o ticket)")
 async def pedir_set_cmd(interaction: discord.Interaction):
-    if (not interaction.channel or not interaction.channel.name.startswith("ticket-")) and not _eh_adm(interaction.user):
+    if (not interaction.channel or not "ticket-" in interaction.channel.name) and not _eh_adm(interaction.user):
         await interaction.response.send_message(
             "Use esse comando só dentro de um ticket.", ephemeral=True)
         return
@@ -492,7 +492,7 @@ async def _mandar_conversa_do_ticket(canal, quem_fechou):
             break
     if quem_abriu is None and canal.guild:
         sufixo = canal.name
-        for prefixo in ("ticket-", "ausencia-"):
+        for prefixo in ("🎫ticket-", "ticket-", "ausencia-"):
             if sufixo.startswith(prefixo):
                 sufixo = sufixo[len(prefixo):]
         for membro in canal.guild.members:
@@ -614,7 +614,7 @@ class TicketPanelView(discord.ui.View):
         await interaction.response.defer(ephemeral=True)
         member = interaction.user
         guild = interaction.guild
-        ticket_name = f"ticket-{member.name.lower().replace(' ', '-')}"[:90]
+        ticket_name = f"🎫ticket-{member.name.lower().replace(' ', '-')}"[:90]
         existing = discord.utils.get(guild.text_channels, name=ticket_name)
         if existing:
             await interaction.followup.send(
@@ -677,7 +677,7 @@ async def mostrar_fechar_cmd(interaction: discord.Interaction):
         await interaction.response.send_message(
             "Só Adm, Líder, Gerente, Gerente de Farme ou Recrutador podem usar isso.", ephemeral=True)
         return
-    if (not interaction.channel or not interaction.channel.name.startswith("ticket-")) and not _eh_adm(interaction.user):
+    if (not interaction.channel or not "ticket-" in interaction.channel.name) and not _eh_adm(interaction.user):
         await interaction.response.send_message(
             "Use esse comando só dentro de um ticket.", ephemeral=True)
         return
@@ -693,7 +693,7 @@ async def fechar_ticket_cmd(interaction: discord.Interaction):
         await interaction.response.send_message(
             "Só Adm, Líder, Gerente, Gerente de Farme ou Recrutador podem fechar o ticket.", ephemeral=True)
         return
-    if (not interaction.channel or not interaction.channel.name.startswith("ticket-")) and not _eh_adm(interaction.user):
+    if (not interaction.channel or not "ticket-" in interaction.channel.name) and not _eh_adm(interaction.user):
         await interaction.response.send_message(
             "Use esse comando só dentro de um ticket.", ephemeral=True)
         return
