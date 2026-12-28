@@ -1684,19 +1684,24 @@ async def _limpar_vendas_segunda():
                             desc = embed.description or ""
                             quem = re.search(r"Quem vendeu:\*\*\s*(.+)", desc)
                             qtd = re.search(r"Quantidade:\*\*\s*([\d\.]+)", desc)
+                            val = re.search(r"Valor total:\*\*\s*R\$\s*([\d\.]+,\d{2})", desc)
                             if quem and qtd:
                                 nome = quem.group(1).strip()
-                                totais[nome] = totais.get(nome, 0) + int(qtd.group(1).replace(".", ""))
+                                q, v = totais.get(nome, (0, 0.0))
+                                v += float(val.group(1).replace(".", "").replace(",", ".")) if val else 0.0
+                                totais[nome] = (q + int(qtd.group(1).replace(".", "")), v)
                     if totais:
-                        ordenado = sorted(totais.items(), key=lambda x: -x[1])[:5]
+                        ordenado = sorted(totais.items(), key=lambda x: -x[1][0])[:5]
                         medalhas = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣"]
-                        linhas_rank = "\n".join(
-                            f"{medalhas[i]} **{nome}** — {qtd} vendidos"
-                            for i, (nome, qtd) in enumerate(ordenado))
+                        def _brl(v):
+                            return f"R$ {v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+                        linhas_rank = [
+                            f"{medalhas[i]} {nome} - {qtd} vendidos - {_brl(v)}"
+                            for i, (nome, (qtd, v)) in enumerate(ordenado)]
                         embed_rank = discord.Embed(
                             title="🏆 Ranking da semana 🏆",
                             description=("⭐ Quem mais se destacou vendendo:\n\n"
-                                         + linhas_rank
+                                         + "\n".join(linhas_rank)
                                          + "\n\nParabéns a todos! 💛♟️"),
                             color=discord.Color.gold())
                         embed_rank.set_footer(text="Equipe Xadrez New")
@@ -1706,7 +1711,41 @@ async def _limpar_vendas_segunda():
                                 canal_rank = c
                                 break
                         if canal_rank:
-                            await canal_rank.send(embed=embed_rank)
+                            arquivo_rank = None
+                            try:
+                                from PIL import Image, ImageDraw, ImageFont
+                                import os as _os
+                                W = 1000
+                                H = 300 + len(linhas_rank) * 85 + 80
+                                img = Image.new("RGB", (W, H), (12, 12, 16))
+                                d = ImageDraw.Draw(img)
+                                _lp = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "logo-xadrez.jpg")
+                                if _os.path.exists(_lp):
+                                    img.paste(Image.open(_lp).convert("RGB").resize((220, 220)), (40, 30))
+                                    d = ImageDraw.Draw(img)
+                                def _fonte(tam, negrito=False):
+                                    nome_f = "DejaVuSans-Bold.ttf" if negrito else "DejaVuSans.ttf"
+                                    caminho = "/usr/share/fonts/truetype/dejavu/" + nome_f
+                                    return ImageFont.truetype(caminho, tam) if _os.path.exists(caminho) else ImageFont.load_default()
+                                d.text((290, 80), "Ranking da semana", font=_fonte(44, True), fill=(255, 210, 0))
+                                d.text((290, 145), "Quem mais vendeu", font=_fonte(28), fill=(220, 220, 230))
+                                d.text((290, 190), "Xadrez New", font=_fonte(28), fill=(170, 170, 185))
+                                y = 300
+                                for linha in linhas_rank:
+                                    d.rounded_rectangle([40, y - 12, W - 40, y + 52], 16, fill=(32, 32, 42))
+                                    d.text((65, y), linha[:52], font=_fonte(32), fill=(255, 255, 255))
+                                    y += 85
+                                d.rounded_rectangle([15, 15, W - 15, H - 15], 24, outline=(255, 200, 0), width=4)
+                                buf = io.BytesIO()
+                                img.save(buf, format="PNG")
+                                buf.seek(0)
+                                arquivo_rank = discord.File(buf, filename="ranking-da-semana.png")
+                            except Exception as e:
+                                print(f"Não consegui fazer a imagem do ranking: {e}")
+                            if arquivo_rank:
+                                await canal_rank.send(file=arquivo_rank)
+                            else:
+                                await canal_rank.send(embed=embed_rank)
                         else:
                             print("Canal rank-de-vendas não encontrado para o ranking")
                     n = await _limpar_canal_mantendo_paineis(canal)
