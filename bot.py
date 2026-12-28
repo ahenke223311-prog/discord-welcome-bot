@@ -502,19 +502,29 @@ async def _mandar_conversa_do_ticket(canal, quem_fechou):
     if quem_abriu is None or quem_abriu.bot:
         print(f"Não achei quem abriu o ticket #{canal.name} para mandar a conversa")
         return
-    linhas = [f"Conversa do ticket #{canal.name} — Xadrez New", ""]
+    linhas = [f"🎫 Ticket de {quem_abriu.display_name} — Xadrez New", ""]
+    def _nome_de(uid):
+        membro = canal.guild.get_member(int(uid)) if canal.guild else None
+        return membro.display_name if membro else "alguém"
     for m in mensagens:
-        hora = m.created_at.astimezone(timezone(timedelta(hours=-3))).strftime("%d/%m/%Y %H:%M")
         texto = m.content or ""
         for embed in m.embeds:
-            partes = [embed.title or "", embed.description or ""]
-            partes += [f"{c.name}: {c.value}" for c in embed.fields]
+            titulo = embed.title or ""
+            if "Ticket aberto" in titulo or "Ticket de ausência" in titulo:
+                continue
+            if "Ticket assumido" in titulo:
+                quem = re.findall(r"<@!?(\d+)>", embed.description or "")
+                texto = f"{_nome_de(quem[0])} assumiu este ticket 🙋" if quem else "Ticket assumido 🙋"
+                continue
+            partes = [titulo, embed.description or ""]
             texto = (texto + "\n" + "\n".join(p for p in partes if p)).strip()
+        texto = re.sub(r"<@!?(\d+)>", lambda mm: _nome_de(mm.group(1)), texto)
+        texto = texto.replace("**", "")
         anexos = " ".join(a.url for a in m.attachments)
         if anexos:
             texto = (texto + "\n" + anexos).strip()
-        if texto:
-            linhas.append(f"[{hora}] {m.author.display_name}: {texto}")
+        if texto and "Fechando este ticket" not in texto:
+            linhas.append(f"{m.author.display_name}: {texto}")
     arquivo = discord.File(io.BytesIO("\n".join(linhas).encode("utf-8")),
                            filename=f"conversa-{canal.name}.txt")
     try:
