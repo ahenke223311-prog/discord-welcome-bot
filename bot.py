@@ -469,6 +469,29 @@ class TicketOptionsView(discord.ui.View):
             )
 
 
+class SoFecharTicketView(discord.ui.View):
+    """Depois que alguém assume, fica só o botão Fechar ticket."""
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="Fechar ticket", style=discord.ButtonStyle.red,
+                       custom_id="fechar_ticket", emoji="🔒")
+    async def fechar(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not is_ticket_staff(interaction.user):
+            await interaction.response.send_message(
+                "Só Adm, Líder, Gerente, Gerente de Farme ou Recrutador podem fechar o ticket.", ephemeral=True)
+            return
+        try:
+            await interaction.response.send_message("Fechando este ticket em 5 segundos...")
+        except Exception:
+            pass
+        await asyncio.sleep(5)
+        try:
+            await interaction.channel.delete(reason="Ticket fechado por moderador")
+        except Exception as e:
+            print(f"Erro ao fechar ticket: {e}")
+
+
 class FecharTicketView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
@@ -490,6 +513,11 @@ class FecharTicketView(discord.ui.View):
             timestamp=datetime.now(timezone.utc))
         if interaction.user.display_avatar:
             embed.set_thumbnail(url=interaction.user.display_avatar.url)
+        # Tira o botão Assumir da mensagem do ticket: fica só Fechar
+        try:
+            await interaction.message.edit(view=SoFecharTicketView())
+        except Exception as e:
+            print(f"Não consegui tirar o botão Assumir: {e}")
         await interaction.response.send_message(embed=embed)
         try:
             mensagem = await interaction.original_response()
