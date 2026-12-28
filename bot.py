@@ -528,46 +528,31 @@ async def _mandar_conversa_do_ticket(canal, quem_fechou):
             quando = m.created_at.astimezone(timezone(timedelta(hours=-3)))
             linhas.append(f"{quando:%d/%m}  {m.author.display_name}: {texto}  {quando:%H:%M}")
             registros.append((f"{quando:%d/%m}", f"{m.author.display_name}: {texto}", f"{quando:%H:%M}"))
-    arquivo = None
-    try:
-        from PIL import Image, ImageDraw, ImageFont
-        import os as _os
-        W = 900
-        H = 300 + max(len(registros), 1) * 85 + 80
-        img = Image.new("RGB", (W, H), (12, 12, 16))
-        d = ImageDraw.Draw(img)
-        _logo_path = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "logo-xadrez.jpg")
-        if _os.path.exists(_logo_path):
-            _logo = Image.open(_logo_path).convert("RGB").resize((220, 220))
-            img.paste(_logo, (40, 30))
-            d = ImageDraw.Draw(img)
-        def _fonte(tam, negrito=False):
-            nome = "DejaVuSans-Bold.ttf" if negrito else "DejaVuSans.ttf"
-            for pasta in ("/usr/share/fonts/truetype/dejavu/", "/usr/share/fonts/"):
-                caminho = pasta + nome
-                if _os.path.exists(caminho):
-                    return ImageFont.truetype(caminho, tam)
-            return ImageFont.load_default()
-        f, f2, f3 = _fonte(44, True), _fonte(32), _fonte(28)
-        d.text((290, 80), "Ticket fechado", font=f, fill=(255, 210, 0))
-        d.text((290, 145), f"de {quem_abriu.display_name}", font=f3, fill=(220, 220, 230))
-        d.text((290, 190), "Xadrez New", font=f3, fill=(170, 170, 185))
-        y = 300
-        for dia, texto_linha, hora in registros:
-            d.rounded_rectangle([40, y - 12, W - 40, y + 52], 16, fill=(32, 32, 42))
-            d.text((65, y), dia, font=f2, fill=(170, 170, 185))
-            d.text((205, y), texto_linha[:42], font=f2, fill=(255, 255, 255))
-            d.text((W - 175, y), hora, font=f2, fill=(170, 170, 185))
-            y += 85
-        d.rounded_rectangle([15, 15, W - 15, H - 15], 24, outline=(255, 200, 0), width=4)
-        buf = io.BytesIO()
-        img.save(buf, format="PNG")
-        buf.seek(0)
-        arquivo = discord.File(buf, filename=f"conversa-{canal.name}.png")
-    except Exception as e:
-        print(f"Não consegui fazer a imagem da conversa, mando texto: {e}")
-        arquivo = discord.File(io.BytesIO("\n".join(linhas).encode("utf-8")),
-                               filename=f"conversa-{canal.name}.txt")
+    import base64, html as _html, os as _os
+    _logo_b64 = ""
+    _logo_path = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "logo-xadrez.jpg")
+    if _os.path.exists(_logo_path):
+        with open(_logo_path, "rb") as _f:
+            _logo_b64 = base64.b64encode(_f.read()).decode()
+    _linhas_html = "".join(
+        f'<div class="msg"><span class="dia">{_html.escape(dia)}</span>'
+        f'<span class="texto">{_html.escape(texto_linha)}</span>'
+        f'<span class="hora">{_html.escape(hora)}</span></div>'
+        for dia, texto_linha, hora in registros)
+    _pagina = f"""<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ticket fechado - Xadrez New</title>
+<style>body{{background:#0c0c10;color:#fff;font-family:Arial,sans-serif;margin:0;padding:20px}}
+.caixa{{max-width:760px;margin:auto;border:3px solid #ffc800;border-radius:24px;padding:24px}}
+.topo{{display:flex;gap:20px;align-items:center}} .topo img{{width:150px;height:150px;border-radius:16px}}
+h1{{color:#ffd200;margin:0}} .sub{{color:#c8c8d2}}
+.msg{{background:#20202a;border-radius:14px;padding:14px;margin:12px 0;display:flex;gap:14px}}
+.dia,.hora{{color:#aaaab8}} .texto{{flex:1}}</style></head><body><div class="caixa">
+<div class="topo"><img src="data:image/jpeg;base64,{_logo_b64}" alt="Logo Xadrez">
+<div><h1>Ticket fechado</h1><p class="sub">de {_html.escape(quem_abriu.display_name)}<br>Xadrez New</p></div></div>
+{_linhas_html}</div></body></html>"""
+    arquivo = discord.File(io.BytesIO(_pagina.encode("utf-8")),
+                           filename=f"conversa-{canal.name}.html")
     try:
         await quem_abriu.send(
             "🎫 Seu ticket no Xadrez New foi fechado. "
