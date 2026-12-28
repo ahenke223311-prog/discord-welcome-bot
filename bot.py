@@ -281,6 +281,8 @@ async def on_ready():
         await _carregar_aniversarios()
         if not _checar_aniversarios.is_running():
             _checar_aniversarios.start()
+        if not _limpar_vendas_segunda.is_running():
+            _limpar_vendas_segunda.start()
         bot.add_view(TicketPanelView())
         bot.add_view(TicketOptionsView())
         bot.add_view(TicketButtonsView())
@@ -1642,6 +1644,41 @@ async def painel_aniversario(interaction: discord.Interaction):
         color=discord.Color.from_rgb(255, 105, 180))
     await canal.send(embed=embed, view=AniversarioPanelView())
     await _responder(interaction, f"✅ Painel de aniversário colocado no canal {canal.mention}!")
+
+
+async def _limpar_canal_mantendo_paineis(canal):
+    apagadas = 0
+    async for m in canal.history(limit=500):
+        if m.pinned or (bot.user and m.author.id == bot.user.id and m.components):
+            continue
+        try:
+            await m.delete()
+            apagadas += 1
+        except Exception:
+            pass
+    return apagadas
+
+
+_vendas_limpeza_feita = set()
+
+
+@tasks.loop(minutes=1)
+async def _limpar_vendas_segunda():
+    agora = _agora_brasil()
+    if agora.weekday() != 0 or agora.hour != 0:  # segunda-feira à meia-noite
+        return
+    chave = agora.date().isoformat()
+    if chave in _vendas_limpeza_feita:
+        return
+    _vendas_limpeza_feita.add(chave)
+    for guild in bot.guilds:
+        for canal in guild.text_channels:
+            if _canal_limpo(canal.name) == "vendasrelatorio":
+                try:
+                    n = await _limpar_canal_mantendo_paineis(canal)
+                    print(f"Limpeza de segunda no #{canal.name}: {n} mensagens apagadas, painel mantido")
+                except Exception as e:
+                    print(f"Erro na limpeza de segunda do #{canal.name}: {e}")
 
 
 @tasks.loop(minutes=1)
