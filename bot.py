@@ -503,6 +503,7 @@ async def _mandar_conversa_do_ticket(canal, quem_fechou):
         print(f"Não achei quem abriu o ticket #{canal.name} para mandar a conversa")
         return
     linhas = [f"🎫 Ticket de {quem_abriu.display_name} — Xadrez New", ""]
+    registros = []
     def _nome_de(uid):
         membro = canal.guild.get_member(int(uid)) if canal.guild else None
         return membro.display_name if membro else "alguém"
@@ -526,8 +527,47 @@ async def _mandar_conversa_do_ticket(canal, quem_fechou):
         if texto and "Fechando este ticket" not in texto:
             quando = m.created_at.astimezone(timezone(timedelta(hours=-3)))
             linhas.append(f"{quando:%d/%m}  {m.author.display_name}: {texto}  {quando:%H:%M}")
-    arquivo = discord.File(io.BytesIO("\n".join(linhas).encode("utf-8")),
-                           filename=f"conversa-{canal.name}.txt")
+            registros.append((f"{quando:%d/%m}", f"{m.author.display_name}: {texto}", f"{quando:%H:%M}"))
+    arquivo = None
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+        import os as _os
+        W = 900
+        H = 300 + max(len(registros), 1) * 85 + 80
+        img = Image.new("RGB", (W, H), (12, 12, 16))
+        d = ImageDraw.Draw(img)
+        _logo_path = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "logo-xadrez.jpg")
+        if _os.path.exists(_logo_path):
+            _logo = Image.open(_logo_path).convert("RGB").resize((220, 220))
+            img.paste(_logo, (40, 30))
+            d = ImageDraw.Draw(img)
+        def _fonte(tam, negrito=False):
+            nome = "DejaVuSans-Bold.ttf" if negrito else "DejaVuSans.ttf"
+            for pasta in ("/usr/share/fonts/truetype/dejavu/", "/usr/share/fonts/"):
+                caminho = pasta + nome
+                if _os.path.exists(caminho):
+                    return ImageFont.truetype(caminho, tam)
+            return ImageFont.load_default()
+        f, f2, f3 = _fonte(44, True), _fonte(32), _fonte(28)
+        d.text((290, 80), "Ticket fechado", font=f, fill=(255, 210, 0))
+        d.text((290, 145), f"de {quem_abriu.display_name}", font=f3, fill=(220, 220, 230))
+        d.text((290, 190), "Xadrez New", font=f3, fill=(170, 170, 185))
+        y = 300
+        for dia, texto_linha, hora in registros:
+            d.rounded_rectangle([40, y - 12, W - 40, y + 52], 16, fill=(32, 32, 42))
+            d.text((65, y), dia, font=f2, fill=(170, 170, 185))
+            d.text((205, y), texto_linha[:42], font=f2, fill=(255, 255, 255))
+            d.text((W - 175, y), hora, font=f2, fill=(170, 170, 185))
+            y += 85
+        d.rounded_rectangle([15, 15, W - 15, H - 15], 24, outline=(255, 200, 0), width=4)
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        buf.seek(0)
+        arquivo = discord.File(buf, filename=f"conversa-{canal.name}.png")
+    except Exception as e:
+        print(f"Não consegui fazer a imagem da conversa, mando texto: {e}")
+        arquivo = discord.File(io.BytesIO("\n".join(linhas).encode("utf-8")),
+                               filename=f"conversa-{canal.name}.txt")
     try:
         await quem_abriu.send(
             "🎫 Seu ticket no Xadrez New foi fechado. "
