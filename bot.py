@@ -524,7 +524,8 @@ async def _mandar_conversa_do_ticket(canal, quem_fechou):
         if anexos:
             texto = (texto + "\n" + anexos).strip()
         if texto and "Fechando este ticket" not in texto:
-            linhas.append(f"{m.author.display_name}: {texto}")
+            quando = m.created_at.astimezone(timezone(timedelta(hours=-3)))
+            linhas.append(f"{quando:%d/%m}  {m.author.display_name}: {texto}  {quando:%H:%M}")
     arquivo = discord.File(io.BytesIO("\n".join(linhas).encode("utf-8")),
                            filename=f"conversa-{canal.name}.txt")
     try:
