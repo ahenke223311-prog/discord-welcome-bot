@@ -1457,6 +1457,40 @@ class DinheiroSujoPanelView(discord.ui.View):
         await interaction.response.send_modal(DinheiroSujoModal())
 
 
+@bot.tree.command(name="limpar", description="Limpa as mensagens deste canal, sem apagar os painéis do Rei (só a equipe)")
+async def limpar_cmd(interaction: discord.Interaction):
+    if not is_ticket_staff(interaction.user):
+        await interaction.response.send_message(
+            "Só Adm, Líder, Gerente, Gerente de Farme ou Recrutador podem limpar o canal.", ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True)
+    canal = interaction.channel
+    # Painéis do Rei: mensagens dele com botão, e mensagens fixadas
+    def _eh_painel(m):
+        if m.pinned:
+            return True
+        if m.author.id == bot.user.id and m.components:
+            return True
+        return False
+    apagadas = 0
+    try:
+        async for m in canal.history(limit=500):
+            if _eh_painel(m):
+                continue
+            try:
+                await m.delete()
+                apagadas += 1
+            except Exception:
+                pass
+    except Exception as e:
+        print(f"Erro ao limpar #{canal.name}: {e}")
+    print(f"Canal #{canal.name} limpo por {interaction.user}: {apagadas} mensagens apagadas, painéis mantidos")
+    try:
+        await interaction.followup.send(f"🧹 Canal limpo! Apaguei {apagadas} mensagens e mantive os painéis.", ephemeral=True)
+    except Exception:
+        pass
+
+
 @bot.tree.command(name="painel-dinheiro-sujo", description="Coloca e fixa o painel de dinheiro sujo no canal 📥itens-colocados (só a equipe)")
 async def painel_dinheiro_sujo(interaction: discord.Interaction):
     if not is_ticket_staff(interaction.user):
