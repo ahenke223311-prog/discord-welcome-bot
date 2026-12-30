@@ -8,6 +8,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 from dotenv import load_dotenv
+import yt_dlp
+import imageio_ffmpeg
 
 load_dotenv()
 
@@ -1516,6 +1518,120 @@ async def painel_dinheiro_sujo(interaction: discord.Interaction):
     except Exception as e:
         print(f"Não consegui fixar o painel de dinheiro sujo: {e}")
     await _responder(interaction, f"✅ Painel de dinheiro sujo colocado e fixado no canal {canal.mention}!")
+
+
+# ---------- Música no chat de voz ----------
+# Todo mundo pode pedir: a pessoa entra num chat de voz, usa
+# /tocar com o nome da música (ou o link), e o Rei entra no
+# mesmo chat de voz e toca. Se já estiver tocando, a música
+# entra na fila. /parar faz o Rei parar e sair do chat de voz.
+_fila_musica = {}   # guild_id -> [(titulo, url_do_audio), ...]
+_tocando_agora = {}  # guild_id -> titulo
+
+
+def _buscar_musica(pedido):
+    """Procura a música e devolve (titulo, url_do_audio) ou None."""
+    opcoes = {
+        "format": "bestaudio/best",
+        "noplaylist": True,
+        "quiet": True,
+        "no_warnings": True,
+        "default_search": "ytsearch1",
+        "socket_timeout": 20,
+    }
+    buscas = [pedido]
+    if not pedido.lower().startswith(("http://", "https://")):
+        buscas.append(f"scsearch1:{pedido}")
+    for busca in buscas:
+        try:
+            with yt_dlp.YoutubeDL(opcoes) as ydl:
+                info = ydl.extract_info(busca, download=False)
+            if info and info.get("entries"):
+                info = info["entries"][0]
+            if info and info.get("url"):
+                return info.get("title") or pedido, info["url"]
+        except Exception as e:
+            print(f"Não consegui buscar a música '{busca}': {e}")
+    return None
+
+
+def _tocar_proxima(guild):
+    """Toca a próxima música da fila; se a fila acabou, o Rei sai."""
+    voz = guild.voice_client
+    if not voz or not voz.is_connected():
+        _tocando_agora.pop(guild.id, None)
+        return
+    fila = _fila_musica.get(guild.id, [])
+    if not fila:
+        _tocando_agora.pop(guild.id, None)
+        asyncio.create_task(voz.disconnect())
+        return
+    titulo, url = fila.pop(0)
+    _tocando_agora[guild.id] = titulo
+    fonte = discord.FFmpegPCMAudio(
+        url,
+        executable=imageio_ffmpeg.get_ffmpeg_exe(),
+        before_options="-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5",
+        options="-vn")
+    def _terminou(erro):
+        if erro:
+            print(f"Erro tocando música no servidor {guild.name}: {erro}")
+        _tocar_proxima(guild)
+    voz.play(fonte, after=_terminou)
+    print(f"Tocando no servidor {guild.name}: {titulo}")
+
+
+@bot.tree.command(name="tocar", description="Toca uma música no chat de voz onde você está (todo mundo pode pedir)")
+@app_commands.describe(musica="Nome da música ou link")
+async def tocar_cmd(interaction: discord.Interaction, musica: str):
+    estado = interaction.user.voice
+    if not estado or not estado.channel:
+        await interaction.response.send_message(
+            "Entra primeiro num chat de voz, depois usa o /tocar. 🎧", ephemeral=True)
+        return
+    canal_voz = estado.channel
+    await interaction.response.defer(ephemeral=True)
+    achou = await asyncio.to_thread(_buscar_musica, musica)
+    if not achou:
+        await interaction.followup.send(
+            "Não achei essa música. Tenta outro nome ou manda o link. 👀", ephemeral=True)
+        return
+    titulo, url = achou
+    voz = interaction.guild.voice_client
+    try:
+        if voz and voz.is_connected():
+            if voz.channel.id != canal_voz.id:
+                await voz.move_to(canal_voz)
+        else:
+            voz = await canal_voz.connect()
+    except Exception as e:
+        print(f"Não consegui entrar no chat de voz {canal_voz.name}: {e}")
+        await interaction.followup.send(
+            "Não consegui entrar nesse chat de voz. Confere se o Rei tem permissão de conectar e falar nele. 🔒",
+            ephemeral=True)
+        return
+    _fila_musica.setdefault(interaction.guild.id, []).append((titulo, url))
+    if voz.is_playing() or voz.is_paused():
+        posicao = len(_fila_musica[interaction.guild.id])
+        await interaction.followup.send(
+            f"🎵 **{titulo}** entrou na fila, na posição {posicao}.", ephemeral=True)
+    else:
+        _tocar_proxima(interaction.guild)
+        await interaction.followup.send(f"🎵 Tocando agora: **{titulo}**", ephemeral=True)
+
+
+@bot.tree.command(name="parar", description="Para a música e o Rei sai do chat de voz")
+async def parar_cmd(interaction: discord.Interaction):
+    voz = interaction.guild.voice_client if interaction.guild else None
+    if not voz or not voz.is_connected():
+        await interaction.response.send_message(
+            "O Rei não está tocando música agora. 🎧", ephemeral=True)
+        return
+    _fila_musica[interaction.guild.id] = []
+    _tocando_agora.pop(interaction.guild.id, None)
+    voz.stop()
+    await voz.disconnect()
+    await interaction.response.send_message("⏹️ Música parada. O Rei saiu do chat de voz.", ephemeral=True)
 
 
 # ---------- Aniversários ----------
