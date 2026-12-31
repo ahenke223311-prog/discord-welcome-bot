@@ -1526,7 +1526,9 @@ async def painel_dinheiro_sujo(interaction: discord.Interaction):
 # ou o link (de música ou de playlist), e o Rei entra no mesmo
 # chat de voz e toca. Se já estiver tocando, entra na fila.
 # /parar faz o Rei parar e sair do chat de voz.
-_fila_musica = {}   # guild_id -> [(titulo, fonte, direto), ...]
+# O áudio é baixado antes de tocar: tocar direto do link do
+# YouTube dá erro 403 e o Rei saía da call sozinho.
+_fila_musica = {}   # guild_id -> [(titulo, pagina), ...]
 _tocando_agora = {}  # guild_id -> titulo
 
 # A biblioteca de voz (opus) precisa ser carregada na mão em
@@ -1541,11 +1543,10 @@ if not discord.opus.is_loaded():
 
 
 def _buscar_musicas(pedido):
-    """Procura e devolve [(titulo, fonte, direto), ...] ou [].
+    """Procura e devolve [(titulo, pagina), ...] ou [].
 
     Nome de música/banda/playlist: acha a primeira música.
-    Link de playlist: devolve as músicas da playlist (até 25),
-    com direto=False, para resolver o áudio na hora de tocar.
+    Link de playlist: devolve as músicas da playlist (até 25).
     """
     opcoes = {
         "format": "bestaudio/best",
@@ -1569,27 +1570,48 @@ def _buscar_musicas(pedido):
             if len(entradas) > 1:
                 musicas = []
                 for e in entradas[:25]:
-                    fonte = e.get("url") or e.get("webpage_url")
-                    if fonte:
-                        musicas.append((e.get("title") or pedido, fonte, False))
+                    pagina = e.get("webpage_url") or e.get("url")
+                    if pagina:
+                        musicas.append((e.get("title") or pedido, pagina))
                 if musicas:
                     return musicas
                 continue
             if entradas:
                 info = entradas[0]
-                if not info.get("url") or info.get("_type") == "url":
-                    # Resultado de busca/playlist achatado: resolve a página
-                    pagina = info.get("url") or info.get("webpage_url")
-                    if pagina:
-                        resolvido = _buscar_musicas(pagina)
-                        if resolvido:
-                            return resolvido
-                    continue
-            if info.get("url"):
-                return [(info.get("title") or pedido, info["url"], True)]
+            pagina = info.get("webpage_url") or info.get("original_url")
+            if pagina:
+                return [(info.get("title") or pedido, pagina)]
+            if info.get("url") and info.get("_type") == "url":
+                resolvido = _buscar_musicas(info["url"])
+                if resolvido:
+                    return resolvido
         except Exception as e:
             print(f"Não consegui buscar a música '{busca}': {e}")
     return []
+
+
+def _baixar_audio(pagina):
+    """Baixa o áudio da música para um arquivo temporário.
+
+    Devolve (titulo, caminho_do_arquivo) ou None.
+    """
+    opcoes = {
+        "format": "bestaudio/best",
+        "noplaylist": True,
+        "quiet": True,
+        "no_warnings": True,
+        "socket_timeout": 30,
+        "outtmpl": "/tmp/rei-musica-%(id)s.%(ext)s",
+    }
+    try:
+        with yt_dlp.YoutubeDL(opcoes) as ydl:
+            info = ydl.extract_info(pagina, download=True)
+            caminho = ydl.prepare_filename(info)
+        if caminho and os.path.exists(caminho):
+            return info.get("title") or pagina, caminho
+    except Exception as e:
+        print(f"Não consegui baixar a música '{pagina}': {e}")
+    return None
 
 
 def _tocar_proxima(guild):
@@ -1607,28 +1629,34 @@ async def _tocar_proxima_async(guild):
         _tocando_agora.pop(guild.id, None)
         await voz.disconnect()
         return
-    titulo, fonte_url, direto = fila.pop(0)
-    if not direto:
-        resolvido = await asyncio.to_thread(_buscar_musicas, fonte_url)
-        if not resolvido:
-            print(f"Não consegui abrir a música da playlist: {titulo}")
-            await _tocar_proxima_async(guild)
-            return
-        titulo, fonte_url, _ = resolvido[0]
+    titulo, pagina = fila.pop(0)
+    baixado = await asyncio.to_thread(_baixar_audio, pagina)
+    if not baixado:
+        print(f"Não consegui baixar a música: {titulo}")
+        await _tocar_proxima_async(guild)
+        return
+    titulo, caminho = baixado
     _tocando_agora[guild.id] = titulo
     fonte = discord.FFmpegPCMAudio(
-        fonte_url,
+        caminho,
         executable=imageio_ffmpeg.get_ffmpeg_exe(),
-        before_options="-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5",
         options="-vn")
     def _terminou(erro):
         if erro:
             print(f"Erro tocando música no servidor {guild.name}: {erro}")
+        try:
+            os.remove(caminho)
+        except Exception:
+            pass
         _tocar_proxima(guild)
     try:
         voz.play(fonte, after=_terminou)
     except Exception as e:
         print(f"Erro ao começar a tocar no servidor {guild.name}: {e}")
+        try:
+            os.remove(caminho)
+        except Exception:
+            pass
         await _tocar_proxima_async(guild)
         return
     print(f"Tocando no servidor {guild.name}: {titulo}")
