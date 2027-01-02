@@ -1590,27 +1590,48 @@ def _buscar_musicas(pedido):
     return []
 
 
-def _baixar_audio(pagina):
+def _baixar_audio(pagina, titulo=""):
     """Baixa o áudio da música para um arquivo temporário.
 
-    Devolve (titulo, caminho_do_arquivo) ou None.
+    Devolve (titulo, caminho_do_arquivo) ou None. O YouTube às
+    vezes bloqueia o servidor pedindo login ("confirm you're not
+    a bot"); nesses casos tenta outros jeitos de baixar e, por
+    último, procura a mesma música no SoundCloud pelo nome.
     """
-    opcoes = {
-        "format": "bestaudio/best",
-        "noplaylist": True,
-        "quiet": True,
-        "no_warnings": True,
-        "socket_timeout": 30,
-        "outtmpl": "/tmp/rei-musica-%(id)s.%(ext)s",
-    }
-    try:
-        with yt_dlp.YoutubeDL(opcoes) as ydl:
-            info = ydl.extract_info(pagina, download=True)
-            caminho = ydl.prepare_filename(info)
-        if caminho and os.path.exists(caminho):
-            return info.get("title") or pagina, caminho
-    except Exception as e:
-        print(f"Não consegui baixar a música '{pagina}': {e}")
+    tentativas = [
+        pagina,
+        ("youtube", pagina),
+        ("soundcloud", titulo),
+    ]
+    for tipo, alvo in tentativas:
+        if not alvo:
+            continue
+        opcoes = {
+            "format": "bestaudio/best",
+            "noplaylist": True,
+            "quiet": True,
+            "no_warnings": True,
+            "socket_timeout": 30,
+            "outtmpl": "/tmp/rei-musica-%(id)s.%(ext)s",
+        }
+        if tipo == "youtube":
+            opcoes["extractor_args"] = {
+                "youtube": {"player_client": ["android", "ios", "tv", "web_safari"]}}
+            busca = alvo
+        elif tipo == "soundcloud":
+            busca = f"scsearch1:{alvo}"
+        else:
+            busca = alvo
+        try:
+            with yt_dlp.YoutubeDL(opcoes) as ydl:
+                info = ydl.extract_info(busca, download=True)
+                if info and info.get("entries"):
+                    info = info["entries"][0]
+                caminho = ydl.prepare_filename(info)
+            if caminho and os.path.exists(caminho):
+                return info.get("title") or titulo or pagina, caminho
+        except Exception as e:
+            print(f"Não consegui baixar a música '{busca}': {type(e).__name__}: {e}")
     return None
 
 
@@ -1630,7 +1651,7 @@ async def _tocar_proxima_async(guild):
         await voz.disconnect()
         return
     titulo, pagina = fila.pop(0)
-    baixado = await asyncio.to_thread(_baixar_audio, pagina)
+    baixado = await asyncio.to_thread(_baixar_audio, pagina, titulo)
     if not baixado:
         print(f"Não consegui baixar a música: {titulo}")
         await _tocar_proxima_async(guild)
