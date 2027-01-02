@@ -1529,7 +1529,8 @@ async def painel_dinheiro_sujo(interaction: discord.Interaction):
 # O áudio é baixado antes de tocar: tocar direto do link do
 # YouTube dá erro 403 e o Rei saía da call sozinho.
 _fila_musica = {}   # guild_id -> [(titulo, pagina), ...]
-_tocando_agora = {}  # guild_id -> titulo
+_tocando_agora = {}  # guild_id -> (titulo, pagina)
+_volume_musica = {}  # guild_id -> volume (0.0 a 1.0, padrão 1.0)
 
 # A biblioteca de voz (opus) precisa ser carregada na mão em
 # alguns servidores; tenta os caminhos mais comuns.
@@ -1657,7 +1658,7 @@ async def _tocar_proxima_async(guild):
         await _tocar_proxima_async(guild)
         return
     titulo, link_do_audio = achou
-    _tocando_agora[guild.id] = titulo
+    _tocando_agora[guild.id] = (titulo, pagina)
     # FFmpegOpusAudio: quem monta o som é o ffmpeg, sem precisar
     # da biblioteca opus do servidor (que faltava e fazia o Rei
     # entrar na call e sair logo em seguida, sem tocar).
@@ -1666,7 +1667,7 @@ async def _tocar_proxima_async(guild):
         link_do_audio,
         executable=imageio_ffmpeg.get_ffmpeg_exe(),
         before_options="-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5",
-        options="-vn")
+        options=f"-vn -filter:a volume={_volume_musica.get(guild.id, 1.0):.2f}")
     def _terminou(erro):
         if erro:
             print(f"Erro tocando música no servidor {guild.name}: {type(erro).__name__}: {erro}")
@@ -1739,6 +1740,24 @@ async def parar_cmd(interaction: discord.Interaction):
     voz.stop()
     await voz.disconnect()
     await interaction.response.send_message("⏹️ Música parada. O Rei saiu do chat de voz.", ephemeral=True)
+
+@bot.tree.command(name="volume", description="Aumenta ou diminui o volume da música (0 a 100)")
+@app_commands.describe(numero="Volume de 0 (sem som) a 100 (máximo)")
+async def volume_cmd(interaction: discord.Interaction, numero: int):
+    if numero < 0 or numero > 100:
+        await interaction.response.send_message(
+            "O volume vai de 0 a 100. Tenta de novo. 🔊", ephemeral=True)
+        return
+    _volume_musica[interaction.guild.id] = numero / 100
+    voz = interaction.guild.voice_client if interaction.guild else None
+    atual = _tocando_agora.get(interaction.guild.id)
+    if voz and voz.is_connected() and voz.is_playing() and atual:
+        # Recomeça a música atual já no volume novo.
+        fila = _fila_musica.setdefault(interaction.guild.id, [])
+        fila.insert(0, atual)
+        voz.stop()
+    await interaction.response.send_message(
+        f"🔊 Volume da música: {numero}", ephemeral=True)
 
 
 # ---------- Aniversários ----------
