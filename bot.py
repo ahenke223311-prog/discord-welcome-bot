@@ -1637,8 +1637,12 @@ def _pegar_link_do_audio(pagina, titulo=""):
 
 
 def _tocar_proxima(guild):
-    """Agenda tocar a próxima música da fila; se acabou, o Rei sai."""
-    asyncio.create_task(_tocar_proxima_async(guild))
+    """Agenda tocar a próxima música da fila; se acabou, o Rei sai.
+
+    Pode ser chamado de fora do loop principal (quando uma música
+    termina), por isso agenda do jeito seguro entre tarefas.
+    """
+    asyncio.run_coroutine_threadsafe(_tocar_proxima_async(guild), bot.loop)
 
 
 async def _tocar_proxima_async(guild):
