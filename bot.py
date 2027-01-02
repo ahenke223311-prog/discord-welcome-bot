@@ -1637,13 +1637,16 @@ async def _tocar_proxima_async(guild):
         return
     titulo, caminho = baixado
     _tocando_agora[guild.id] = titulo
-    fonte = discord.FFmpegPCMAudio(
+    # FFmpegOpusAudio: quem monta o som é o ffmpeg, sem precisar
+    # da biblioteca opus do servidor (que faltava e fazia o Rei
+    # entrar na call e sair logo em seguida, sem tocar).
+    fonte = discord.FFmpegOpusAudio(
         caminho,
         executable=imageio_ffmpeg.get_ffmpeg_exe(),
         options="-vn")
     def _terminou(erro):
         if erro:
-            print(f"Erro tocando música no servidor {guild.name}: {erro}")
+            print(f"Erro tocando música no servidor {guild.name}: {type(erro).__name__}: {erro}")
         try:
             os.remove(caminho)
         except Exception:
@@ -1652,7 +1655,7 @@ async def _tocar_proxima_async(guild):
     try:
         voz.play(fonte, after=_terminou)
     except Exception as e:
-        print(f"Erro ao começar a tocar no servidor {guild.name}: {e}")
+        print(f"Erro ao começar a tocar no servidor {guild.name}: {type(e).__name__}: {e}")
         try:
             os.remove(caminho)
         except Exception:
