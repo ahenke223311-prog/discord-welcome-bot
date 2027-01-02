@@ -1590,16 +1590,17 @@ def _buscar_musicas(pedido):
     return []
 
 
-def _baixar_audio(pagina, titulo=""):
-    """Baixa o áudio da música para um arquivo temporário.
+def _pegar_link_do_audio(pagina, titulo=""):
+    """Pega o link direto do som, sem baixar arquivo nenhum.
 
-    Devolve (titulo, caminho_do_arquivo) ou None. O YouTube às
-    vezes bloqueia o servidor pedindo login ("confirm you're not
-    a bot"); nesses casos tenta outros jeitos de baixar e, por
-    último, procura a mesma música no SoundCloud pelo nome.
+    Devolve (titulo, link_do_audio) ou None. O Rei toca direto
+    desse link. O YouTube às vezes bloqueia o servidor pedindo
+    login ("confirm you're not a bot"); nesses casos tenta outros
+    jeitos de pegar o link e, por último, procura a mesma música
+    no SoundCloud pelo nome.
     """
     tentativas = [
-        pagina,
+        ("normal", pagina),
         ("youtube", pagina),
         ("soundcloud", titulo),
     ]
@@ -1612,7 +1613,6 @@ def _baixar_audio(pagina, titulo=""):
             "quiet": True,
             "no_warnings": True,
             "socket_timeout": 30,
-            "outtmpl": "/tmp/rei-musica-%(id)s.%(ext)s",
         }
         if tipo == "youtube":
             opcoes["extractor_args"] = {
@@ -1624,14 +1624,14 @@ def _baixar_audio(pagina, titulo=""):
             busca = alvo
         try:
             with yt_dlp.YoutubeDL(opcoes) as ydl:
-                info = ydl.extract_info(busca, download=True)
+                info = ydl.extract_info(busca, download=False)
                 if info and info.get("entries"):
                     info = info["entries"][0]
-                caminho = ydl.prepare_filename(info)
-            if caminho and os.path.exists(caminho):
-                return info.get("title") or titulo or pagina, caminho
+            link = info.get("url") if info else None
+            if link:
+                return info.get("title") or titulo or pagina, link
         except Exception as e:
-            print(f"Não consegui baixar a música '{busca}': {type(e).__name__}: {e}")
+            print(f"Não consegui pegar o som de '{busca}': {type(e).__name__}: {e}")
     return None
 
 
@@ -1651,36 +1651,30 @@ async def _tocar_proxima_async(guild):
         await voz.disconnect()
         return
     titulo, pagina = fila.pop(0)
-    baixado = await asyncio.to_thread(_baixar_audio, pagina, titulo)
-    if not baixado:
-        print(f"Não consegui baixar a música: {titulo}")
+    achou = await asyncio.to_thread(_pegar_link_do_audio, pagina, titulo)
+    if not achou:
+        print(f"Não consegui pegar o som da música: {titulo}")
         await _tocar_proxima_async(guild)
         return
-    titulo, caminho = baixado
+    titulo, link_do_audio = achou
     _tocando_agora[guild.id] = titulo
     # FFmpegOpusAudio: quem monta o som é o ffmpeg, sem precisar
     # da biblioteca opus do servidor (que faltava e fazia o Rei
     # entrar na call e sair logo em seguida, sem tocar).
+    # Toca direto do link, sem baixar arquivo nenhum.
     fonte = discord.FFmpegOpusAudio(
-        caminho,
+        link_do_audio,
         executable=imageio_ffmpeg.get_ffmpeg_exe(),
+        before_options="-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5",
         options="-vn")
     def _terminou(erro):
         if erro:
             print(f"Erro tocando música no servidor {guild.name}: {type(erro).__name__}: {erro}")
-        try:
-            os.remove(caminho)
-        except Exception:
-            pass
         _tocar_proxima(guild)
     try:
         voz.play(fonte, after=_terminou)
     except Exception as e:
         print(f"Erro ao começar a tocar no servidor {guild.name}: {type(e).__name__}: {e}")
-        try:
-            os.remove(caminho)
-        except Exception:
-            pass
         await _tocar_proxima_async(guild)
         return
     print(f"Tocando no servidor {guild.name}: {titulo}")
